@@ -29,8 +29,14 @@ fi
 COMMIT=$(git rev-parse HEAD)
 mkdir -p "$OUT"
 
-# Every tracked file, hashed in a fixed order, so two people comparing two manifests compare the same list.
-git ls-files -z | sort -z | xargs -0 shasum -a 256 > "$OUT/SHA256SUMS.txt"
+# Every tracked file, hashed in a fixed order, so two people comparing two manifests compare the same list. Hashed into
+# a scratch file first: redirected straight into release/, the shell emptied release/SHA256SUMS.txt (itself a tracked
+# file, the previous record) before shasum read it, and the list carried the hash of a half-written file, so nobody's
+# own run could match it (2026-12-03 audit I-5).
+SUMS=$(mktemp)
+git ls-files -z | sort -z | xargs -0 shasum -a 256 > "$SUMS"
+cat "$SUMS" > "$OUT/SHA256SUMS.txt"
+rm -f "$SUMS"
 MANIFEST_HASH=$(shasum -a 256 "$OUT/SHA256SUMS.txt" | cut -d' ' -f1)
 SHIPPED=$(shasum -a 256 "$BUNDLE" | cut -d' ' -f1)
 FILES=$(git ls-files | wc -l | tr -d ' ')

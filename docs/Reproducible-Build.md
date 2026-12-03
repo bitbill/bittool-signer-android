@@ -97,12 +97,19 @@ apkanalyzer manifest permissions BitToolSigner-1.1.0-1010002-apk.apk   # no andr
   signing certificate;
 - `clean-install.log`, `clean-build.log`: the full output of that rebuild.
 
-Run it yourself on the same tag (with a clean tree) and compare:
+A release's record is committed on top of the tagged commit, so the `release/` folder at the tag itself still holds
+the previous release's record. Run the script on the tag, with a clean tree and an output folder outside the checkout,
+and compare with the published record:
 
 ```bash
+git checkout android-v1.3.0
 tools/release/release-manifest.sh /tmp/mine
-diff release/SHA256SUMS.txt /tmp/mine/SHA256SUMS.txt
+git show origin/main:release/SHA256SUMS.txt | diff - /tmp/mine/SHA256SUMS.txt     # no output = the same files
 ```
+
+`origin/main` holds the latest release's record; for an earlier release, use the record commit its tag message names.
+The 1.1.0 record lists a wrong hash for `release/SHA256SUMS.txt` itself (the script emptied that file before hashing
+it; fixed for 1.3.0): there that one line differs, and every other line must match.
 
 ## Do not stop at hashes — read the code
 
