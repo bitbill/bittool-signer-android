@@ -1,33 +1,33 @@
 {
   "product": "BitTool Signer for Android",
   "applicationId": "com.bittool.signer",
-  "version": "1.1.0",
-  "commit": "1ea23d7dbd8faf6f2c7b820b0dceea34e9c2c930",
-  "trackedFiles": 1976,
-  "trackedManifestSHA256": "bc57fb465c82f13b66ee6049573f8e65ab8f5f7b153ea1463248ff7942bb5f51",
+  "version": "1.3.0",
+  "commit": "d9067636e792ad5325bf70b3c1e671d544576943",
+  "trackedFiles": 1994,
+  "trackedManifestSHA256": "9ea159de435300008dbdfe0a8390cdcba9ca869ae21474d80c758f9fda21f44c",
   "engineBundle": {
     "path": "core/engine/src/main/assets/engine/signer.js",
     "apkPath": "assets/engine/signer.js",
-    "shippedSHA256": "f774f1f2b0614e7faec0eeac30ee216bd351ae4f2a326846a057b489a7c01a96",
-    "rebuiltSHA256": "f774f1f2b0614e7faec0eeac30ee216bd351ae4f2a326846a057b489a7c01a96",
+    "shippedSHA256": "d484d99dc0dffdf76dfd543a51cb21b2395d60b2dc4d4aaacd08098f94e29e37",
+    "rebuiltSHA256": "d484d99dc0dffdf76dfd543a51cb21b2395d60b2dc4d4aaacd08098f94e29e37",
     "reproduced": true,
     "node": "v20.20.2",
     "npm": "10.8.2",
-    "inApkSHA256": "f774f1f2b0614e7faec0eeac30ee216bd351ae4f2a326846a057b489a7c01a96"
+    "inApkSHA256": "d484d99dc0dffdf76dfd543a51cb21b2395d60b2dc4d4aaacd08098f94e29e37"
   },
-  "versionCode": 1010002,
+  "versionCode": 1030004,
   "signing": {
     "certificateSHA256": "af41ed101765393ae89038eb4c6fc7fa96d930f6fcd76b881437a39b5a9e4631",
     "playUploadCertificateSHA256": "af41ed101765393ae89038eb4c6fc7fa96d930f6fcd76b881437a39b5a9e4631"
   },
   "artifacts": {
-    "BitToolSigner-1.1.0-1010002-apk.apk": {
-      "sha256": "ce58d56c8b411b41e936c0769f96fb4aa35fd3c740672c362877b5441806e06e",
-      "bytes": 22479276
+    "BitToolSigner-1.3.0-1030004-apk.apk": {
+      "sha256": "d9b9b93127d3d433662b4280fb278d21bcb7cae4a9826b8882bcd6416495898f",
+      "bytes": 22743444
     },
-    "BitToolSigner-1.1.0-1010002-play.aab": {
-      "sha256": "c1eca92b809a67bf5628e480b35d295208132ae2aebcea6dcb384648764d6492",
-      "bytes": 25052792
+    "BitToolSigner-1.3.0-1030004-play.aab": {
+      "sha256": "3c098db1adc24a87dadafe7e373b5c0d064ac28ef47589b62ecf75fcfb4df2c0",
+      "bytes": 25191287
     }
   }
 }
