@@ -52,6 +52,13 @@ so a clean `git status` afterwards also shows that the committed file is exactly
 cd .. && git status --porcelain core/engine/src/main/assets/engine/signer.js   # no output = identical
 ```
 
+The build also rewrites one line of `engine/bundle-manifest.json`: the committed copy is the iOS app's and names the
+iOS path of `signer.js` (with the same SHA-256 and size). Put it back before Step 4, which needs a clean tree:
+
+```bash
+git checkout -- engine/bundle-manifest.json && git status --porcelain   # no output = clean
+```
+
 ### Step 2: take signer.js out of the app you use
 
 From the phone, with USB debugging on (no root needed):
