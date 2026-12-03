@@ -2,9 +2,9 @@
   "product": "BitTool Signer for Android",
   "applicationId": "com.bittool.signer",
   "version": "1.3.0",
-  "commit": "d9067636e792ad5325bf70b3c1e671d544576943",
-  "trackedFiles": 1994,
-  "trackedManifestSHA256": "9ea159de435300008dbdfe0a8390cdcba9ca869ae21474d80c758f9fda21f44c",
+  "commit": "601d566bb8d31a2aa91579543f2c749ae8257c86",
+  "trackedFiles": 1995,
+  "trackedManifestSHA256": "c0200c5ead7ad7731bfd686584c3c5345c1e7e29d07502d2b09299e2bf762627",
   "engineBundle": {
     "path": "core/engine/src/main/assets/engine/signer.js",
     "apkPath": "assets/engine/signer.js",
@@ -22,12 +22,12 @@
   },
   "artifacts": {
     "BitToolSigner-1.3.0-1030004-apk.apk": {
-      "sha256": "d9b9b93127d3d433662b4280fb278d21bcb7cae4a9826b8882bcd6416495898f",
-      "bytes": 22743444
+      "sha256": "7696b592f70b03008464ddee65f2c0d7ece1f8f98dd7a1432577a6cd73f22bee",
+      "bytes": 22759828
     },
     "BitToolSigner-1.3.0-1030004-play.aab": {
-      "sha256": "3c098db1adc24a87dadafe7e373b5c0d064ac28ef47589b62ecf75fcfb4df2c0",
-      "bytes": 25191287
+      "sha256": "efc3b6d3679bfba006441a252076000144d3ee8ce77a968a2959c3a3340a3286",
+      "bytes": 25192947
     }
   }
 }
