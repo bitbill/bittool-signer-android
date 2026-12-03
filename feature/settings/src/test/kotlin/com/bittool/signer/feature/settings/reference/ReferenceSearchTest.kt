@@ -71,4 +71,15 @@ class ReferenceSearchTest {
         // Unlike tokens, a contract address matches anywhere inside it.
         assertEquals(listOf(permit2), ReferenceSearch.contracts(contracts, "22d473"))
     }
+
+    @Test
+    fun aCategoryIsFoundByItsTranslationToo() {
+        // iOS Revision 18: the rows draw the library's category in the interface language, so a search in that
+        // language finds it ("借贷" for lending), and the English word keeps working.
+        val chinese = mapOf("lending" to "借贷", "nft" to "NFT", "infra" to "基础设施")
+        val translate: (String) -> String = { chinese[it] ?: it }
+        assertEquals(listOf(aavePool), ReferenceSearch.contracts(contracts, ReferenceSearch.normalize("借贷"), translate))
+        assertEquals(listOf(aavePool), ReferenceSearch.contracts(contracts, ReferenceSearch.normalize("lending"), translate))
+        assertEquals(emptyList(), ReferenceSearch.contracts(contracts, ReferenceSearch.normalize("借贷")), "without a translation, nothing")
+    }
 }

@@ -42,7 +42,7 @@ class BundledAssetsTest {
     fun theDefaultLegalTextsAndEngineNoticesAreTheIosResources() {
         // The flavors replace the two legal texts in `:app` (activity-settings.md §10); these are the shared defaults.
         val expected = mapOf(
-            LegalDocument.Terms.assetPath to "8ec76fde215768d6fbd4619aeb7ec43b173743b161681f053a7ba83f7a58acca",
+            LegalDocument.Terms.assetPath to "3e9d025d512df0e6a539a5e68da4e1061de712399754e152aa42d9c674907e01", // Terms 1.2 (iOS 1.3.0)
             LegalDocument.Privacy.assetPath to "f7b0693a8d7c01e869aa897c412049a3140e0a9abc7daba487dfd35bcbd7933b",
             AssetLegalDocumentRepository.NOTICE_FILES.first() to "e294278f764ad77e73e5f4c872891c489e3b42403e41a6e416dd257303bbc581",
         )

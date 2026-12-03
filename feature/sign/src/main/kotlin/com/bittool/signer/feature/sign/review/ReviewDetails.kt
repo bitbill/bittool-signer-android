@@ -159,8 +159,9 @@ private fun DetailRow(field: ReviewField, reviewText: ReviewText) {
             }
             ReviewPresentation.DetailRowStyle.Text -> SelectionContainer {
                 val technical = ReviewPresentation.looksTechnical(field.value)
+                // Values are data; only the category ending a known-contract line is translated (iOS Revision 18).
                 Text(
-                    text = field.value,
+                    text = reviewText.detailValue(field.label, field.value),
                     style = if (technical) typography.footnote.monospaced().ltr() else typography.subheadline.contentDirection(),
                     color = colors.label,
                 )

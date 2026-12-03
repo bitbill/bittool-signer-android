@@ -16,6 +16,7 @@ android {
         unitTests.all { test ->
             // ReviewTextCoverageTest reads the corpus the engine sync brings over: a new corpus re-runs it.
             test.inputs.file(rootProject.file("engine/test/fixtures/review-text-corpus.json")).withPathSensitivity(PathSensitivity.RELATIVE)
+            test.inputs.file(rootProject.file("engine/data/known-contracts.json")).withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
 }

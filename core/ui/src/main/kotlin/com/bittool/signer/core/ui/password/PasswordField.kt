@@ -74,6 +74,9 @@ enum class PasswordKind(val english: String, @StringRes val title: Int) {
     ConfirmNewPassword("Confirm new password", R.string.confirm_new_password),
     Passphrase("BIP39 passphrase", R.string.bip39_passphrase),
     ConfirmPassphrase("Confirm passphrase", R.string.confirm_passphrase),
+
+    /** A SLIP-39 backup's passphrase (a Trezor hidden wallet), not a BIP39 one and not called that (iOS Revision 19). */
+    Slip39Passphrase("Passphrase", R.string.passphrase),
     ;
 
     /** Test tag of the eye button of a revealable field (iOS `identifier + ".reveal"`). */

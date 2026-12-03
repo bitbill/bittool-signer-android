@@ -75,26 +75,43 @@ internal val SecurityTips: List<SecurityTip> by lazy {
 }
 
 /**
+ * The tips for a SLIP-39 share (iOS `SecurityTipsSheet(isSLIP39:)`, Revision 19): it has no recovery cards, so that tip
+ * goes, and its passphrase is what Trezor calls a hidden wallet's; the other six are the same.
+ */
+internal val Slip39SecurityTips: List<SecurityTip> by lazy {
+    SecurityTips.mapNotNull { tip ->
+        when (tip.id) {
+            "rectangle.split.3x1" -> null
+            "key" -> tip.copy(
+                title = L10n.string.back_up_the_passphrase_separately,
+                detail = L10n.string.if_this_wallet_uses_a_passphrase_a_trezor_hidden_wallet,
+            )
+            else -> tip
+        }
+    }
+}
+
+/**
  * The tips sheet (iOS `SecurityTipsSheet`, `RecoveryBackupViews.swift:357-415`): an inset-grouped list of the eight
  * tips (accent glyph, headline title, subheadline detail), "Done", medium and large detents (partially expanded first).
- * It shows no recovery material.
+ * It shows no recovery material. For a SLIP-39 share ([isSlip39]) the seven of [Slip39SecurityTips].
  */
 @Composable
-internal fun SecurityTipsSheet(onDismiss: () -> Unit) {
+internal fun SecurityTipsSheet(onDismiss: () -> Unit, isSlip39: Boolean = false) {
     SignerBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = false, testTag = "tips.sheet") {
         val sheet = this
         Column(Modifier.fillMaxWidth()) {
             SheetTitleBar(title = stringResource(L10n.string.security_tips), onDone = { sheet.dismiss() }, doneTag = "tips.done")
-            SecurityTipsList()
+            SecurityTipsList(tips = if (isSlip39) Slip39SecurityTips else SecurityTips)
         }
     }
 }
 
 @Composable
-internal fun SecurityTipsList(modifier: Modifier = Modifier) {
+internal fun SecurityTipsList(modifier: Modifier = Modifier, tips: List<SecurityTip> = SecurityTips) {
     Column(modifier.verticalScroll(rememberScrollState()).readableWidth().padding(horizontal = 16.dp)) {
         GroupedSection {
-            for (tip in SecurityTips) {
+            for (tip in tips) {
                 item(key = tip.id, dividerInset = IconRowDividerInset) { TipRow(tip) }
             }
         }

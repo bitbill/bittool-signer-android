@@ -26,11 +26,11 @@ class ReviewModelTest {
         assertTrue(hit.known)
         assertEquals(ReviewContract.Role.Spender, hit.role)
         assertEquals("Uniswap Permit2", hit.name)
-        assertEquals("Uniswap · infra", hit.subtitle)
+        assertEquals("Uniswap · infra", hit.subtitle())
         assertTrue(hit.everyChain)
         assertNull(hit.token)
         assertEquals(ContractNoticeKind.Known, hit.noticeKind)
-        assertEquals("Uniswap Permit2 — Uniswap · infra", hit.noticeDetail)
+        assertEquals("Uniswap Permit2 — Uniswap · infra", hit.noticeDetail())
     }
 
     @Test
@@ -39,10 +39,10 @@ class ReviewModelTest {
         assertFalse(miss.known)
         assertEquals(ReviewContract.Role.Operator, miss.role)
         assertNull(miss.name)
-        assertNull(miss.subtitle)
+        assertNull(miss.subtitle())
         assertFalse(miss.everyChain)
         assertEquals(ContractNoticeKind.UnlistedSpender, miss.noticeKind)
-        assertNull(miss.noticeDetail)
+        assertNull(miss.noticeDetail())
     }
 
     @Test
@@ -52,7 +52,35 @@ class ReviewModelTest {
         assertEquals("Tether USD (USDT)", token.token)
         assertEquals(ReviewContract.Role.Contract, token.role)
         assertEquals(ContractNoticeKind.Token, token.noticeKind)
-        assertEquals("Tether USD (USDT)", token.noticeDetail)
+        assertEquals("Tether USD (USDT)", token.noticeDetail())
+    }
+
+    @Test
+    fun aSolanaProgramHitIsAContractWithItsLibraryNames() {
+        // iOS Revision 18: Solana reviews carry `contract` too — the first top-level program outside the infra list.
+        val hit = assertNotNull(contract("""{"address":"JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4","role":"contract","known":true,"name":"Jupiter Aggregator v6 (swap program)","protocol":"Jupiter","category":"aggregator","everyChain":false}"""))
+        assertTrue(hit.known)
+        assertEquals(ReviewContract.Role.Contract, hit.role)
+        assertEquals("Jupiter · aggregator", hit.subtitle())
+        assertEquals("Jupiter Aggregator v6 (swap program) — Jupiter · aggregator", hit.noticeDetail())
+        assertEquals("Jupiter Aggregator v6 (swap program) — Jupiter · «aggregator»", hit.noticeDetail { "«$it»" }, "only the category is translated")
+        assertFalse(hit.everyChain)
+        assertEquals(ContractNoticeKind.Known, hit.noticeKind)
+    }
+
+    @Test
+    fun anUnlistedSolanaProgramIsStatedAsUnlisted() {
+        val miss = assertNotNull(contract("""{"address":"8wFDhZ6pq1fUzu6DQTmB7ZVg8kp4Q6mZ6pYqYQkXbGAH","role":"contract","known":false}"""))
+        assertFalse(miss.known)
+        assertEquals(ReviewContract.Role.Contract, miss.role)
+        assertNull(miss.subtitle())
+        assertEquals(ContractNoticeKind.Unlisted, miss.noticeKind)
+    }
+
+    @Test
+    fun aSolanaTransferWithoutAContractHasNoNotice() {
+        val transfer = review("""{"chain":"solana","title":"Sign Solana transaction","summary":"0.001 SOL","fields":[],"warnings":[],"requestHash":"ab","riskLevel":"warning","decodeStatus":"fullyDecoded"}""")
+        assertNull(transfer.contract)
     }
 
     @Test
@@ -60,7 +88,7 @@ class ReviewModelTest {
         val nameless = assertNotNull(contract("""{"address":"0x1234567890AbcdEF1234567890aBcdef12345678","role":"spender","known":true,"protocol":"Mystery"}"""))
         assertFalse(nameless.known)
         assertNull(nameless.name)
-        assertNull(nameless.subtitle)
+        assertNull(nameless.subtitle())
     }
 
     @Test

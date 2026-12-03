@@ -102,6 +102,7 @@ import com.bittool.signer.core.designsystem.theme.SignerTheme
 import com.bittool.signer.core.designsystem.theme.ltr
 import com.bittool.signer.core.designsystem.theme.monospaced
 import com.bittool.signer.core.designsystem.theme.semibold
+import com.bittool.signer.core.model.RecoveryPhraseKind
 import com.bittool.signer.core.ui.keyboard.Bip39KeyboardTags
 import com.bittool.signer.core.ui.keyboard.InAppKeyboardChip
 import com.bittool.signer.core.ui.keyboard.InAppKeyboardInput
@@ -411,11 +412,23 @@ private val STATUS_STACK_GAP = 4.dp
 private const val STATUS_MAX_LINES = 2
 internal const val STATUS_TEXT_TAG = "recovery.status.text"
 
-/** iOS `RecoveryPhraseStatus.status(_:)`: unknown words, the empty hint, or the count and (when meaningful) the language. */
+/**
+ * iOS `RecoveryPhraseStatus.status(_:)`: unknown words, the empty hint, or the count and (when meaningful) the language.
+ * Under the SLIP-39 tab (iOS `slip39State`): "20 or 33 words · SLIP-39" while empty, then the count, followed by
+ * " · SLIP-39" once the words form a single share.
+ */
 @Composable
 internal fun statusText(analysis: PhraseAnalysis): String {
     if (analysis.unknownWords.isNotEmpty()) {
         return stringResource(L10n.string.unknown_x, analysis.unknownWords.joinToString(", ") { "“$it”" })
+    }
+    if (analysis.format == RecoveryPhraseKind.Slip39) {
+        return when (analysis.wordCount) {
+            0 -> stringResource(L10n.string.n_20_or_33_words_slip_39)
+            1 -> stringResource(L10n.string.n_1_word)
+            // The joiner and the format's name are never translated.
+            else -> stringResource(L10n.string.x_words, analysis.wordCount).let { if (analysis.looksComplete) "$it · SLIP-39" else it }
+        }
     }
     val count = when (analysis.wordCount) {
         0 -> return stringResource(L10n.string.n_12_24_words_any_bip39_language)

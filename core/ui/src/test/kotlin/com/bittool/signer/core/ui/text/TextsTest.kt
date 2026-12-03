@@ -20,6 +20,7 @@ import com.bittool.signer.core.ui.logo.tokenLetters
 import androidx.compose.ui.text.font.FontWeight
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,6 +93,21 @@ class TextsTest {
         assertEquals(2, text.spanStyles.size)
         assertEquals(FontWeight.SemiBold, text.spanStyles[0].item.fontWeight)
         assertEquals("an **unclosed marker", boldSpans("an **unclosed marker").text)
+    }
+
+    /** Terms of Use 1.2 (all three copies) and the Privacy Policy, as drawn: no `**` is left after the bold spans. */
+    @Test
+    fun theLegalTextsShowNoAsterisks() {
+        // Unit tests run with the module directory as the working directory.
+        val files = listOf("../../app/src/apk", "../../app/src/play", "../data/src/main").flatMap { root ->
+            com.bittool.signer.core.model.LegalDocument.entries.map { java.io.File("$root/assets/${it.assetPath}") to it }
+        }
+        for ((file, document) in files) {
+            check(file.isFile) { "missing ${file.path}" }
+            for (block in com.bittool.signer.core.model.LegalDocumentParser.parse(file.readText(), document.englishTitle)) {
+                assertFalse(boldSpans(block.text).text.contains("**"), "${file.path}: ${block.text.take(60)}")
+            }
+        }
     }
 
     @Test

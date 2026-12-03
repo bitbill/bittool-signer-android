@@ -90,6 +90,9 @@ object SignerIcons {
     /** SF Symbol `checkmark.square.fill` (Material `CheckBox`). */
     val CheckBoxFilled: ImageVector by lazy { icon("CheckBoxFilled", "M19,3L5,3c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2L21,5c0,-1.1 -0.9,-2 -2,-2ZM10.71,16.29c-0.39,0.39 -1.02,0.39 -1.41,0L5.71,12.7c-0.39,-0.39 -0.39,-1.02 0,-1.41c0.39,-0.39 1.02,-0.39 1.41,0L10,14.17l6.88,-6.88c0.39,-0.39 1.02,-0.39 1.41,0c0.39,0.39 0.39,1.02 0,1.41l-7.58,7.59Z") }
 
+    /** SF Symbol `minus.square`: a box with a dash, for "not known yet" (the wallet page's Passphrase tick). */
+    val CheckBoxUnknown: ImageVector by lazy { icon("CheckBoxUnknown", "M18,19L6,19c-0.55,0 -1,-0.45 -1,-1L5,6c0,-0.55 0.45,-1 1,-1h12c0.55,0 1,0.45 1,1v12c0,0.55 -0.45,1 -1,1ZM19,3L5,3c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2L21,5c0,-1.1 -0.9,-2 -2,-2ZM8,11h8c0.55,0 1,0.45 1,1s-0.45,1 -1,1L8,13c-0.55,0 -1,-0.45 -1,-1s0.45,-1 1,-1Z") }
+
     /** SF Symbol `square` (Material `CheckBoxOutlineBlank`). */
     val CheckBoxBlank: ImageVector by lazy { icon("CheckBoxBlank", "M18,19L6,19c-0.55,0 -1,-0.45 -1,-1L5,6c0,-0.55 0.45,-1 1,-1h12c0.55,0 1,0.45 1,1v12c0,0.55 -0.45,1 -1,1ZM19,3L5,3c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2L21,5c0,-1.1 -0.9,-2 -2,-2Z") }
 

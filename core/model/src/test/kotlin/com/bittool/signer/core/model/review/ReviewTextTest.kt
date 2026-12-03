@@ -60,4 +60,22 @@ class ReviewTextTest {
         assertEquals("", ReviewText.shortDecimal(""))
         assertEquals("1.2.345678901 ETH", ReviewText.shortDecimal("1.2.345678901 ETH"))
     }
+
+    @Test
+    fun onlyTheCategoryOfAKnownContractLineIsTranslated() {
+        // iOS ReviewTextCoverageTests (Revision 18): a table that marks what it translated.
+        val table = mapOf("dex" to "«dex»", "token" to "«token»", "Raydium" to "«Raydium»")
+        val marked = ReviewText { table[it] }
+        assertEquals(
+            "Raydium AMM v4 — Raydium · «dex»",
+            marked.detailValue("Instruction 1 · Program (known)", "Raydium AMM v4 — Raydium · dex"),
+            "the name and protocol are names",
+        )
+        assertEquals("USDT (TRC20) — Tether · «token»", marked.detailValue("Contract (known)", "USDT (TRC20) — Tether · token"))
+        assertEquals("Permit2 — Uniswap · «token»", marked.detailValue("Spender (known contract)", "Permit2 — Uniswap · token"))
+        assertEquals("gm · dex", marked.detailValue("Memo", "gm · dex"), "any other value is data")
+        assertEquals("restaking", marked.category("restaking"), "not a library category")
+        assertEquals("«dex»", marked.category("dex"))
+        assertEquals("dex", ReviewText(EngineTextLookup.None).category("dex"), "English draws the library's word")
+    }
 }

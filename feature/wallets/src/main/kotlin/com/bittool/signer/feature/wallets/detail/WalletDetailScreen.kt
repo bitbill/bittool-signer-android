@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -31,11 +32,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -56,9 +59,12 @@ import com.bittool.signer.core.designsystem.modifier.readableWidth
 import com.bittool.signer.core.designsystem.theme.SignerMetrics
 import com.bittool.signer.core.designsystem.theme.SignerTheme
 import com.bittool.signer.core.designsystem.theme.bold
+import com.bittool.signer.core.designsystem.theme.ltr
 import com.bittool.signer.core.designsystem.theme.monospaced
 import com.bittool.signer.core.l10n.R
 import com.bittool.signer.core.model.Chain
+import com.bittool.signer.core.model.RecoveryPhraseKind
+import com.bittool.signer.core.model.WalletBackupFacts
 import com.bittool.signer.core.ui.clipboard.SignerClipboard
 import com.bittool.signer.core.ui.logo.ChainGlyph
 import com.bittool.signer.core.ui.logo.ChainLogo
@@ -234,7 +240,7 @@ fun WalletDetailContent(
                 }
                 // A wallet that can never be unlocked has nothing else to offer: its one action is above.
                 if (identity != null && !identity.keyLost) {
-                    item(key = "security") { SecuritySection(actions, Modifier.readableWidth()) }
+                    item(key = "security") { SecuritySection(actions, uiState.backup, Modifier.readableWidth()) }
                     item(key = "rename") {
                         GroupedSection(Modifier.readableWidth()) {
                             item {
@@ -432,8 +438,12 @@ private fun PairSection(actions: WalletDetailActions, modifier: Modifier = Modif
 }
 
 @Composable
-private fun SecuritySection(actions: WalletDetailActions, modifier: Modifier = Modifier) {
-    GroupedSection(modifier = modifier, header = stringResource(R.string.security)) {
+private fun SecuritySection(actions: WalletDetailActions, backup: WalletBackupFacts?, modifier: Modifier = Modifier) {
+    GroupedSection(
+        modifier = modifier,
+        header = stringResource(R.string.security),
+        headerAccessory = { BackupKindChecklist(backup) },
+    ) {
         item(dividerInset = IconRowDividerInset) {
             ActionRow(
                 title = stringResource(R.string.show_recovery_phrase),
@@ -450,6 +460,57 @@ private fun SecuritySection(actions: WalletDetailActions, modifier: Modifier = M
                 modifier = Modifier.testTag("detail.changePassword"),
             )
         }
+    }
+}
+
+/**
+ * Under the Security heading, above Show Recovery Phrase (iOS `BackupKindChecklist`, Revision 19): which backup the
+ * wallet comes from, as three ticks — BIP39 or SLIP-39, and Passphrase. It is information, not a control, so it is
+ * all grey (secondary label, caption), not the heading's accent. The three names are technical terms and stay as
+ * written in every language. A wallet saved before 1.3.0 is BIP39, since nothing else could be imported then, but
+ * whether it has a passphrase is known only once its password has been entered; until then that box shows a dash.
+ * One accessibility element: "BIP39" or "SLIP-39", then whether there is a passphrase (translated).
+ */
+@Composable
+internal fun BackupKindChecklist(backup: WalletBackupFacts?, modifier: Modifier = Modifier) {
+    val format = backup?.format ?: RecoveryPhraseKind.Bip39
+    val passphrase = stringResource(
+        when (backup?.hasPassphrase) {
+            true -> R.string.with_a_passphrase
+            false -> R.string.no_passphrase
+            null -> R.string.whether_there_is_a_passphrase_shows_after_the_password
+        },
+    )
+    val description = (if (format == RecoveryPhraseKind.Slip39) "SLIP-39" else "BIP39") + ", " + passphrase
+    FlowRow(
+        modifier = modifier.testTag("detail.backupKind").clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BackupKindItem("BIP39", format == RecoveryPhraseKind.Bip39)
+        BackupKindItem("SLIP-39", format == RecoveryPhraseKind.Slip39)
+        BackupKindItem("Passphrase", backup?.hasPassphrase)
+    }
+}
+
+/** One tick: filled box with a check, an empty box, or (`checked` null, not known yet) a box with a dash. */
+@Composable
+private fun BackupKindItem(name: String, checked: Boolean?) {
+    val colors = SignerTheme.colors
+    val typography = SignerTheme.typography
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = when (checked) {
+                true -> SignerIcons.CheckBoxFilled
+                false -> SignerIcons.CheckBoxBlank
+                null -> SignerIcons.CheckBoxUnknown
+            },
+            contentDescription = null,
+            tint = colors.secondaryLabel,
+            // Scales with the caption text (iOS SF Symbols follow Dynamic Type).
+            modifier = Modifier.size(with(LocalDensity.current) { (typography.caption.fontSize * 1.2f).toDp() }),
+        )
+        Text(name, style = typography.caption.ltr(), color = colors.secondaryLabel)
     }
 }
 

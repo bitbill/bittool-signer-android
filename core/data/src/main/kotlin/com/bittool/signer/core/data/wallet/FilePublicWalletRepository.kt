@@ -11,6 +11,7 @@ import com.bittool.signer.core.data.PublicWalletRepository
 import com.bittool.signer.core.model.AppIssue
 import com.bittool.signer.core.model.PublicMetadataStatus
 import com.bittool.signer.core.model.PublicWalletSnapshot
+import com.bittool.signer.core.model.WalletBackupFacts
 import com.bittool.signer.core.model.WalletId
 import com.bittool.signer.core.model.WalletIdentitySignature
 import com.bittool.signer.core.model.WalletPublicMetadata
@@ -45,8 +46,9 @@ import kotlinx.serialization.json.JsonPrimitive
  * A missing, damaged or modified file never triggers seed decryption: the wallet shows "Repair".
  *
  * File `<dir>/<lowercase-uuid>.json` = `{"body":<std base64 of bodyBytes>,"mac":<64 lowercase hex>,"schemaVersion":2}`
- * (sorted keys), `bodyBytes` = sorted-keys JSON `{"displayName"?, "localWalletId", "publicIndex"?}` (≤ 300,000 bytes),
- * MAC = `HMAC-SHA256(key, "com.bittool.signer.public-wallet.v2" ‖ 0x00 ‖ lowercase uuid ‖ 0x00 ‖ bodyBytes)`. Android
+ * (sorted keys), `bodyBytes` = sorted-keys JSON `{"backup"?, "displayName"?, "khV2"?, "localWalletId", "publicIndex"?}`
+ * (≤ 300,000 bytes), MAC = `HMAC-SHA256(key, "com.bittool.signer.public-wallet.v2" ‖ 0x00 ‖ lowercase uuid ‖ 0x00 ‖
+ * bodyBytes)`. Android
  * writes `localWalletId` in the canonical lowercase spelling (WalletId); reads compare it as a UUID, either case.
  * Files are written atomically ([AtomicFiles]) and read with a size bound before parsing; all operations are
  * serialised by one [Mutex] (iOS `actor`) and run on [io].
@@ -75,7 +77,13 @@ class FilePublicWalletRepository @Inject constructor(
                 ?: return@locked PublicWalletSnapshot(name, null, PublicMetadataStatus.NeedsCompletion)
             val stored = body.obj(IDENTITY_KEY)
             val identity = WalletIdentitySignature.of(stored?.long("epoch"), stored?.str("signature"))
-            PublicWalletSnapshot(name, WalletPublicMetadata.parse(index), PublicMetadataStatus.Ready, identity = identity)
+            PublicWalletSnapshot(
+                name,
+                WalletPublicMetadata.parse(index),
+                PublicMetadataStatus.Ready,
+                identity = identity,
+                backup = WalletBackupFacts.parse(body[BACKUP_KEY]),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: VaultError.DeviceKeyUnavailable) {
@@ -91,10 +99,12 @@ class FilePublicWalletRepository @Inject constructor(
         displayName: String?,
         key: PublicDataKey,
         identity: WalletIdentitySignature?,
+        backup: WalletBackupFacts?,
     ) =
         locked {
             // PublicWalletRepository.swift:43-51: the given name, else the name of a valid existing file.
-            val name = displayName ?: readOrNull(walletId, key)?.str("displayName")
+            val existing = readOrNull(walletId, key)
+            val name = displayName ?: existing?.str("displayName")
             val body = linkedMapOf<String, JsonElement>(
                 "localWalletId" to JsonPrimitive(walletId.toString()),
                 "publicIndex" to metadata.raw,
@@ -104,8 +114,18 @@ class FilePublicWalletRepository @Inject constructor(
                 body["displayName"] = JsonPrimitive(name)
             }
             identity?.let { body[IDENTITY_KEY] = identityJson(it) }
+            // Kept unless new facts are given: they describe the encrypted wallet, which a rebuilt index does not change.
+            (backup ?: WalletBackupFacts.parse(existing?.get(BACKUP_KEY)))?.let { body[BACKUP_KEY] = it.raw }
             write(JsonObject(body), walletId, key)
         }
+
+    override suspend fun saveBackup(backup: WalletBackupFacts, walletId: WalletId, key: PublicDataKey) = locked {
+        val existing = readOrNull(walletId, key)
+        if (existing?.obj("publicIndex") == null) throw VaultError.WalletNotFound()
+        val body = LinkedHashMap<String, JsonElement>(existing)
+        body[BACKUP_KEY] = backup.raw
+        write(JsonObject(body), walletId, key)
+    }
 
     override suspend fun saveIdentity(identity: WalletIdentitySignature, walletId: WalletId, key: PublicDataKey) = locked {
         val existing = readOrNull(walletId, key)
@@ -213,6 +233,9 @@ class FilePublicWalletRepository @Inject constructor(
 
         /** iOS `body["khV2"]`: `{epoch, signature}` beside the index, under the same MAC. */
         const val IDENTITY_KEY = "khV2"
+
+        /** iOS `body["backup"]` (Revision 19): [WalletBackupFacts.raw] beside the index, under the same MAC. */
+        const val BACKUP_KEY = "backup"
 
         private fun identityJson(identity: WalletIdentitySignature) =
             JsonObject(linkedMapOf("epoch" to JsonPrimitive(identity.epoch), "signature" to JsonPrimitive(identity.signature)))

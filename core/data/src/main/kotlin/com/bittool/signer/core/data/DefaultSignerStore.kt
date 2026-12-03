@@ -5,9 +5,11 @@ import com.bittool.signer.core.common.coroutines.DefaultDispatcher
 import com.bittool.signer.core.common.coroutines.MainDispatcher
 import com.bittool.signer.core.common.coroutines.runCatchingCancellable
 import com.bittool.signer.core.common.time.WallClock
-import com.bittool.signer.core.crypto.Bip39Seed
 import com.bittool.signer.core.crypto.SecureRandomSource
+import com.bittool.signer.core.crypto.WalletSeed
 import com.bittool.signer.core.crypto.bip39.Bip39
+import com.bittool.signer.core.crypto.slip39.Slip39
+import com.bittool.signer.core.crypto.slip39.of
 import com.bittool.signer.core.crypto.vault.VaultError
 import com.bittool.signer.core.crypto.vault.isKeystoreLockedRefusal
 import com.bittool.signer.core.crypto.vault.WalletNames
@@ -24,6 +26,7 @@ import com.bittool.signer.core.model.SecretText
 import com.bittool.signer.core.model.UiText
 import com.bittool.signer.core.model.VaultMetadata
 import com.bittool.signer.core.model.VaultSecret
+import com.bittool.signer.core.model.WalletBackupFacts
 import com.bittool.signer.core.model.WalletId
 import com.bittool.signer.core.model.WalletIdentitySignature
 import com.bittool.signer.core.model.WalletPublicMetadata
@@ -118,7 +121,7 @@ class DefaultSignerStore @Inject constructor(
     private val publicRepository: PublicWalletRepository,
     private val receiptRepository: ReceiptRepository,
     private val bip39: Bip39,
-    private val bip39Seed: Bip39Seed,
+    private val walletSeed: WalletSeed,
     private val random: SecureRandomSource,
     private val qrEncoder: QrCodeEncoder,
     private val clock: WallClock,
@@ -194,6 +197,7 @@ class DefaultSignerStore @Inject constructor(
             val indexes = LinkedHashMap<WalletId, WalletPublicMetadata>()
             val statuses = LinkedHashMap<WalletId, PublicMetadataStatus>()
             val identities = LinkedHashMap<WalletId, WalletIdentitySignature>()
+            val backups = LinkedHashMap<WalletId, WalletBackupFacts>()
             var keysLocked = false
             for (wallet in originals) {
                 val snapshot = publicRepository.snapshot(wallet.id, key)
@@ -201,6 +205,7 @@ class DefaultSignerStore @Inject constructor(
                 snapshot.metadata?.let { indexes[wallet.id] = it }
                 statuses[wallet.id] = snapshot.status
                 snapshot.identity?.let { identities[wallet.id] = it }
+                snapshot.backup?.let { backups[wallet.id] = it }
                 keysLocked = keysLocked || snapshot.keyLocked
             }
             // Android-only (QA L3, L4): what is known about the wallets without an authenticated index — the identity
@@ -228,6 +233,7 @@ class DefaultSignerStore @Inject constructor(
                     publicWallets = indexes,
                     metadataStatuses = statuses,
                     walletIdentities = identities,
+                    walletBackups = backups,
                     duplicateWalletIds = duplicates,
                     walletLoadSucceeded = true,
                     lostKeyWalletIds = lost,
@@ -512,7 +518,7 @@ class DefaultSignerStore @Inject constructor(
                     val id = WalletId.random()
                     val key = withContext(default) { vault.publicDataKey(createIfMissing = true) } ?: throw VaultError.DeviceKeyUnavailable()
                     try {
-                        publicRepository.save(index, id, trimmedName, key, identity)
+                        publicRepository.save(index, id, trimmedName, key, identity, WalletBackupFacts.of(words, passphrase))
                         requireSession(epoch)
                     } catch (e: Throwable) {
                         withContext(NonCancellable) { runCatching { publicRepository.remove(id) } }
@@ -590,6 +596,7 @@ class DefaultSignerStore @Inject constructor(
                                 ?.let { publicRepository.saveIdentity(identity, walletId, it) }
                         }
                     }
+                    recordBackup(WalletBackupFacts.of(words, passphrase), walletId)
                     // The password that was authorising this session is gone.
                     suspendSession()
                     reload()
@@ -602,8 +609,10 @@ class DefaultSignerStore @Inject constructor(
         if (current.wallet(walletId) == null) throw VaultError.WalletNotFound()
         val epoch = current.securityEpoch
         val sensitive = sensitiveEpoch
+        var backup: WalletBackupFacts? = null
         val (raw, identity) = withSecret(walletId, password) { secret ->
             requireSession(epoch)
+            backup = WalletBackupFacts.of(secret.mnemonic, secret.passphrase)
             withSeed(secret.mnemonic, secret.passphrase, epoch) { seed ->
                 val raw = engineCall { engine.derivePublicIndex(seed) }
                 requireSession(epoch)
@@ -615,7 +624,7 @@ class DefaultSignerStore @Inject constructor(
         val index = WalletPublicMetadata.parse(raw)
         withContext(NonCancellable) {
             val key = withContext(default) { vault.publicDataKey(createIfMissing = true) } ?: throw VaultError.DeviceKeyUnavailable()
-            publicRepository.save(index, walletId, current.displayName(walletId) ?: UNKNOWN_WALLET_LABEL, key, identity)
+            publicRepository.save(index, walletId, current.displayName(walletId) ?: UNKNOWN_WALLET_LABEL, key, identity, backup)
             // Existing duplicate encrypted records are kept and reported; the resolver rejects an ambiguous identity
             // instead of deleting user data.
             reload()
@@ -627,16 +636,18 @@ class DefaultSignerStore @Inject constructor(
         val existing = current.publicMetadata(walletId) ?: throw AppIssue("Repair this wallet before pairing it.")
         val epoch = current.securityEpoch
         val sensitive = sensitiveEpoch
-        val identity = withSecret(walletId, password) { secret ->
+        val (identity, backup) = withSecret(walletId, password) { secret ->
             requireSession(epoch)
             requireSensitive(sensitive)
-            withSeed(secret.mnemonic, secret.passphrase, epoch) { seed -> signWalletIdentity(seed, existing.walletKeyId, epoch) }
+            val backup = WalletBackupFacts.of(secret.mnemonic, secret.passphrase)
+            withSeed(secret.mnemonic, secret.passphrase, epoch) { seed -> signWalletIdentity(seed, existing.walletKeyId, epoch) } to backup
         }
         requireSession(epoch)
         requireSensitive(sensitive)
         withContext(NonCancellable) {
             val key = withContext(default) { vault.publicDataKey(createIfMissing = false) } ?: throw VaultError.DeviceKeyUnavailable()
             publicRepository.saveIdentity(identity, walletId, key)
+            recordBackup(backup, walletId)
             reload()
         }
     }
@@ -725,6 +736,11 @@ class DefaultSignerStore @Inject constructor(
         try {
             unlockInto(holder, walletId, password)
             withContext(main) {
+                requireSession(epoch)
+                requireSensitive(sensitive)
+                val secret = checkNotNull(holder.secret)
+                recordBackup(WalletBackupFacts.of(secret.mnemonic, secret.passphrase), walletId)
+                // The write above is a suspension point: check again before handing the phrase out.
                 requireSession(epoch)
                 requireSensitive(sensitive)
             }
@@ -999,11 +1015,13 @@ class DefaultSignerStore @Inject constructor(
         riskAcknowledged: Boolean,
     ): JsonObject = withSecret(task.walletId, password) { secret ->
         requireSession(epoch, requestId)
+        recordBackup(WalletBackupFacts.of(secret.mnemonic, secret.passphrase), task.walletId)
+        requireSession(epoch, requestId)
         // Owned out here before the dispatcher switch returns: a caller cancelled right then would lose the result of
         // withContext, and with it the wipe (audit BTS-03).
         var seed: CharArray? = null
         try {
-            withContext(default) { seed = bip39Seed.hex(secret.mnemonic, secret.passphrase) }
+            withContext(default) { seed = walletSeed.hex(secret.mnemonic, secret.passphrase) }
             // Deriving the seed suspends (iOS derives it synchronously right after this check): a session that ended
             // meanwhile never sends the seed to the engine.
             requireSession(epoch, requestId)
@@ -1124,13 +1142,31 @@ class DefaultSignerStore @Inject constructor(
         throw EngineHostErrors.translate(e)
     }
 
-    /** iOS `validateMnemonic` (`:171-175`): exact spellings, checksum verified, any of the ten languages. */
+    /**
+     * iOS `recordBackup` (Revision 19): files what kind of backup a wallet comes from once its password has been
+     * entered — how a wallet saved before 1.3.0 gets the ticks on its page. Only when the facts differ from the published
+     * ones and the wallet has a valid index; then only the sidecar and [SignerState.walletBackups] change, with no
+     * reload, so a signing session in progress is not disturbed. A failed write leaves things as they were and is tried
+     * again next time. Call on [main].
+     */
+    private suspend fun recordBackup(backup: WalletBackupFacts, walletId: WalletId) {
+        if (current.walletBackups[walletId] == backup || current.publicMetadata(walletId) == null) return
+        val key = runCatchingCancellable { withContext(default) { vault.publicDataKey(createIfMissing = false) } }.getOrNull() ?: return
+        runCatchingCancellable { publicRepository.saveBackup(backup, walletId, key) }
+            .onSuccess { _state.update { it.copy(walletBackups = it.walletBackups + (walletId to backup)) } }
+    }
+
+    /**
+     * iOS `canonicalRecoveryPhrase` (Revision 19): a SLIP-39 share that restores the secret on its own, as its normalized
+     * lowercase words; otherwise iOS `validateMnemonic` (exact spellings, checksum verified, any of the ten languages).
+     * The vault stores what this returns, so a SLIP-39 wallet keeps its 20 or 33 words and the vault format is unchanged.
+     */
     private suspend fun canonical(mnemonic: SecretText): SecretText {
         currentCoroutineContext().ensureActive()
         // As in derivePublicIndex: a caller cancelled while the result returns from withContext still gets it wiped.
         var words: SecretText? = null
         try {
-            withContext(default) { words = SecretText.of(bip39.validatedCanonical(mnemonic.view()).phrase) }
+            withContext(default) { words = SecretText.of(Slip39.canonicalSingleShare(mnemonic.view()) ?: bip39.validatedCanonical(mnemonic.view()).phrase) }
             return checkNotNull(words)
         } catch (e: Throwable) {
             words?.wipe()
@@ -1139,7 +1175,7 @@ class DefaultSignerStore @Inject constructor(
     }
 
     /**
-     * `derivePublicIndex {seed}` with the native BIP39 seed; the seed is wiped right after the call. Deriving the seed
+     * `derivePublicIndex {seed}` with the wallet's seed ([WalletSeed]); the seed is wiped right after the call. Deriving the seed
      * suspends (iOS computes it synchronously), so the caller's security [epoch] is checked again before the seed is
      * sent: after a suspend it never reaches the engine. Callers still check after the engine call.
      */
@@ -1147,15 +1183,16 @@ class DefaultSignerStore @Inject constructor(
         withSeed(mnemonic, passphrase, epoch) { seed -> engineCall { engine.derivePublicIndex(seed) } }
 
     /**
-     * Runs [block] with the native BIP39 seed of [mnemonic] and [passphrase], wiped afterwards in every case. Deriving
-     * the seed suspends, so the caller's security [epoch] is checked before [block] sees it.
+     * Runs [block] with the seed of [mnemonic] and [passphrase] ([WalletSeed]: a SLIP-39 master secret or the native
+     * BIP39 seed), wiped afterwards in every case. Deriving the seed suspends, so the caller's security [epoch] is checked
+     * before [block] sees it.
      */
     private suspend inline fun <R> withSeed(mnemonic: SecretText, passphrase: SecretText, epoch: Long, block: (CharArray) -> R): R {
         // Owned out here before the dispatcher switch returns: a caller cancelled right then would lose the result of
         // withContext, and with it the wipe (audit BTS-03).
         var seed: CharArray? = null
         return try {
-            withContext(default) { seed = bip39Seed.hex(mnemonic, passphrase) }
+            withContext(default) { seed = walletSeed.hex(mnemonic, passphrase) }
             requireSession(epoch)
             block(checkNotNull(seed))
         } finally {

@@ -24,7 +24,8 @@ import org.robolectric.RuntimeEnvironment
  * test/support/review-text-corpus.mjs` in `engine/`) and keeping every warning, refusal, title, action, headline, label
  * and unit word its reviews contain; `tools/engine/sync-from-ios.sh` brings it over with the engine source. Each text is
  * drawn through the real [ReviewText] and the real Android resources of every shipped language, and any that would fall
- * back to English fails. `refusalSource` (malformed CBOR/UR errors, mostly) is recorded but not required.
+ * back to English fails. Since iOS Revision 18 that includes `refusalSource`, every refusal sentence the engine's
+ * checks can raise (malformed CBOR/UR errors among them): a refusal is the only thing on screen when it happens.
  */
 @RunWith(RobolectricTestRunner::class)
 class ReviewTextCoverageTest {
@@ -37,7 +38,8 @@ class ReviewTextCoverageTest {
 
     /** How each kind of text is drawn, as the review card, Activity and the result page draw it. */
     private val kinds = listOf(
-        "warning" to ReviewText.Kind.Sentence, "refusal" to ReviewText.Kind.Sentence, "note" to ReviewText.Kind.Sentence,
+        "warning" to ReviewText.Kind.Sentence, "refusal" to ReviewText.Kind.Sentence, "refusalSource" to ReviewText.Kind.Sentence,
+        "note" to ReviewText.Kind.Sentence,
         "title" to ReviewText.Kind.Phrase, "action" to ReviewText.Kind.Phrase, "counterpartyLabel" to ReviewText.Kind.Phrase,
         "amountWord" to ReviewText.Kind.Phrase, "symbol" to ReviewText.Kind.Phrase, "networkPhrase" to ReviewText.Kind.Phrase,
         "label" to ReviewText.Kind.Label, "assetContractLabel" to ReviewText.Kind.Label, "headline" to ReviewText.Kind.Headline,
@@ -94,6 +96,26 @@ class ReviewTextCoverageTest {
             if (english.isNotEmpty()) report += "$code: ${english.size} in English, first: ${english.take(6).joinToString(" | ")}"
         }
         assertTrue(report.isEmpty(), report.joinToString("\n"))
+    }
+
+    @Test
+    fun everyContractCategoryIsTranslated() {
+        // The library's categories are catalogue keys: every category the library uses is one ReviewText knows, and
+        // every one of those has a translation in each language (iOS ReviewTextCoverageTests, Revision 18).
+        val library = File("../../engine/data/known-contracts.json")
+        check(library.isFile) { "missing ${library.path}: run tools/engine/sync-from-ios.sh" }
+        val used = Json.parseToJsonElement(library.readText()).jsonObject["contracts"]!!.jsonArray
+            .mapNotNull { it.jsonObject["category"]?.jsonPrimitive?.content }.toSet()
+        assertTrue(ReviewText.CONTRACT_CATEGORIES.containsAll(used), "unknown categories: ${(used - ReviewText.CONTRACT_CATEGORIES).sorted()}")
+        val missing = mutableListOf<String>()
+        for ((qualifiers, code) in languages) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            val lookup = ResourcesEngineTextLookup(ApplicationProvider.getApplicationContext<Context>().resources)
+            for (category in ReviewText.CONTRACT_CATEGORIES.sorted()) {
+                if (lookup.translation(category) == null) missing += "$code: $category"
+            }
+        }
+        assertTrue(missing.isEmpty(), "untranslated categories: $missing")
     }
 
     @Test

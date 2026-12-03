@@ -4,6 +4,7 @@ import com.bittool.signer.core.model.PublicMetadataStatus
 import com.bittool.signer.core.model.QrMatrix
 import com.bittool.signer.core.model.UiText
 import com.bittool.signer.core.model.VaultMetadata
+import com.bittool.signer.core.model.WalletBackupFacts
 import com.bittool.signer.core.model.WalletId
 import com.bittool.signer.core.model.WalletIdentitySignature
 import com.bittool.signer.core.model.WalletPublicMetadata
@@ -37,6 +38,12 @@ data class SignerState(
      * Public data, stored beside the index under the same MAC; never logged.
      */
     val walletIdentities: Map<WalletId, WalletIdentitySignature> = emptyMap(),
+    /**
+     * What kind of backup each wallet comes from (iOS `walletBackups`, Revision 19): BIP39 or SLIP-39, and whether it has
+     * a passphrase. Every wallet saved by 1.3.0 or later has one; a wallet saved before has none until its password is
+     * entered once (reveal, signing, the identity signature or a password reset fills it in).
+     */
+    val walletBackups: Map<WalletId, WalletBackupFacts> = emptyMap(),
     /** Wallets sharing a `walletKeyId` with another: warned about, never signable. */
     val duplicateWalletIds: Set<WalletId> = emptySet(),
     /** The request under review. A new non-null `review.requestHash` selects the Scan tab. */

@@ -69,7 +69,58 @@ data class PublicWalletSnapshot(
      * before 1.1.0, or one whose stored signature does not parse, needs its password once for a wallet-level code.
      */
     val identity: WalletIdentitySignature? = null,
+    /** What kind of backup the wallet comes from (iOS Revision 19), or null: saved before 1.3.0, password not entered since. */
+    val backup: WalletBackupFacts? = null,
 )
+
+/**
+ * Which kind of backup a recovery phrase is (iOS `RecoveryPhraseKind`, Revision 19): BIP39 (12 to 24 words) or a SLIP-39
+ * share that restores the secret on its own (20 or 33 words from its own list). The words say which they are:
+ * `RecoveryPhraseKind.of` in `:core:crypto` (`com.bittool.signer.core.crypto.slip39`) tells them apart.
+ */
+enum class RecoveryPhraseKind {
+    Bip39,
+    Slip39,
+    ;
+
+    companion object
+}
+
+/**
+ * Which kind of backup a wallet was made from — BIP39 or SLIP-39, and whether it has a passphrase — so the wallet page
+ * can say so without the password (iOS `WalletBackupFacts`, Revision 19). Kept in the wallet's public file beside the
+ * index, under the same HMAC as the identity signature: it names no word and no passphrase, only that one exists.
+ * Written when a wallet is created, imported or repaired; a wallet saved before 1.3.0 has none until its password is
+ * entered once. Stored as `{"format":"bip39"|"slip39","hasPassphrase":true|false}` ([raw]).
+ */
+data class WalletBackupFacts(val format: RecoveryPhraseKind, val hasPassphrase: Boolean) {
+    val raw: JsonObject
+        get() = JsonObject(
+            linkedMapOf(
+                "format" to JsonPrimitive(if (format == RecoveryPhraseKind.Slip39) "slip39" else "bip39"),
+                "hasPassphrase" to JsonPrimitive(hasPassphrase),
+            ),
+        )
+
+    companion object {
+        /** A damaged or unknown record reads as "not recorded yet" (null), as on iOS. */
+        fun parse(stored: JsonElement?): WalletBackupFacts? {
+            val body = stored as? JsonObject ?: return null
+            val passphrase = (body["hasPassphrase"] as? JsonPrimitive)?.takeIf { !it.isString }?.content
+            val hasPassphrase = when (passphrase) {
+                "true" -> true
+                "false" -> false
+                else -> return null
+            }
+            val format = (body["format"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            return when (format) {
+                "bip39" -> WalletBackupFacts(RecoveryPhraseKind.Bip39, hasPassphrase)
+                "slip39" -> WalletBackupFacts(RecoveryPhraseKind.Slip39, hasPassphrase)
+                else -> null
+            }
+        }
+    }
+}
 
 /**
  * A wallet's KH v2 identity signature (docs/Wallet-Pairing-v2.md; iOS `WalletIdentitySignature`): `OwnbitAuth:v2:epoch=`

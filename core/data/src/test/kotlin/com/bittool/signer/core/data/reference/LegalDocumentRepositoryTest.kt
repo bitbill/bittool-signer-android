@@ -37,7 +37,9 @@ class LegalDocumentRepositoryTest {
 
     private fun documentIsBundledAndRendersWithoutLinks(document: LegalDocument) = runTest {
         val text = text(document)
-        assertTrue(text.startsWith(document.englishTitle + "\nVersion 1.1 · Effective "))
+        // Terms of Use 1.2 (the iOS file, iOS Revision 19); the Privacy Policy stays 1.1.
+        val version = if (document == LegalDocument.Terms) "Version 1.2" else "Version 1.1"
+        assertTrue(text.startsWith(document.englishTitle + "\n$version · Effective "))
         val addresses = Regex("https?://[^\\s]+").findAll(text).map { it.value }.toSet()
         assertTrue(addresses.all { it == "https://bittool.com/signer" }, "Only our own contact address may appear: $addresses")
         assertTrue(text.contains("BITTOOL PTE. LTD."), "${document.englishTitle} must name the publisher.")
@@ -55,7 +57,7 @@ class LegalDocumentRepositoryTest {
         // The title belongs to the top bar; the version line leads the page.
         assertTrue(blocks.none { it.text == document.englishTitle })
         assertEquals(LegalBlock.Kind.Version, blocks.first().kind)
-        assertTrue(blocks.first().text.startsWith("Version 1.1 "))
+        assertTrue(blocks.first().text.startsWith("$version "))
         assertEquals(1, blocks.count { it.kind == LegalBlock.Kind.Version })
         val placeholders = Regex("\\[[^\\]]+\\]").findAll(text).map { it.value }.toSet()
         assertTrue(knownPlaceholders.containsAll(placeholders), "Unexpected placeholder: $placeholders")

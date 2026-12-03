@@ -8,6 +8,7 @@ import com.bittool.signer.core.crypto.bip39.Bip39Candidates
 import com.bittool.signer.core.crypto.bip39.Bip39Language
 import com.bittool.signer.core.model.BackupVerification
 import com.bittool.signer.core.model.PasswordPolicy
+import com.bittool.signer.core.model.RecoveryPhraseKind
 import com.bittool.signer.core.model.UiText
 import com.bittool.signer.core.model.VaultMetadata
 import com.bittool.signer.core.model.WalletId
@@ -44,6 +45,10 @@ class RecoveryWords(val list: List<String>) {
  * The live analysis of the import editor (iOS `RecoveryPhraseDraft` + `RecoveryPhraseAssistant`, setup-backup §7.2,
  * §7.4), computed once per text change on `Dispatchers.Default` (§11.8 performance note). [unknownWords] (the first two)
  * and [candidates] come from typed words: [toString] is redacted.
+ *
+ * Under the SLIP-39 tab ([format], iOS Revision 19 `SLIP39Draft`) the words are checked against the SLIP-39 wordlist,
+ * there is no [language], [looksComplete] means a single share that restores the wallet on its own, and the candidates
+ * come from the SLIP-39 list.
  */
 @Immutable
 class PhraseAnalysis(
@@ -52,13 +57,15 @@ class PhraseAnalysis(
     val language: Bip39Language?,
     val looksComplete: Boolean,
     val candidates: Bip39Candidates,
+    val format: RecoveryPhraseKind = RecoveryPhraseKind.Bip39,
 ) {
     override fun equals(other: Any?): Boolean = other is PhraseAnalysis && other.wordCount == wordCount &&
         other.unknownWords == unknownWords && other.language == language && other.looksComplete == looksComplete &&
-        other.candidates == candidates
+        other.candidates == candidates && other.format == format
 
-    override fun hashCode(): Int = ((wordCount * 31 + unknownWords.hashCode()) * 31 + (language?.hashCode() ?: 0)) * 31 + candidates.hashCode()
-    override fun toString(): String = "PhraseAnalysis(words=$wordCount, language=$language, unknown=${unknownWords.size})"
+    override fun hashCode(): Int =
+        (((wordCount * 31 + unknownWords.hashCode()) * 31 + (language?.hashCode() ?: 0)) * 31 + candidates.hashCode()) * 31 + format.hashCode()
+    override fun toString(): String = "PhraseAnalysis(words=$wordCount, format=$format, language=$language, unknown=${unknownWords.size})"
 
     companion object {
         val Empty = PhraseAnalysis(0, emptyList(), null, false, Bip39Candidates.TypeAWord)
@@ -81,6 +88,12 @@ data class WalletSetupUiState(
     val path: List<SetupStep> = emptyList(),
     /** Create only: 24 (default) or 12. */
     val wordCount: Int = 24,
+    /**
+     * Import only: what the typed backup is (iOS `importFormat`, Revision 19), the tab at the top of the import page:
+     * a BIP39 phrase (the default) or a SLIP-39 share. It decides the import's checks, the status line, the suggestions
+     * and the passphrase's wording. Not a secret; kept with the words for the presentation.
+     */
+    val importFormat: RecoveryPhraseKind = RecoveryPhraseKind.Bip39,
     val usePassphrase: Boolean = false,
     /** The generated phrase's words (create); empty for imports, whose words are never displayed. */
     val words: RecoveryWords = RecoveryWords.Empty,

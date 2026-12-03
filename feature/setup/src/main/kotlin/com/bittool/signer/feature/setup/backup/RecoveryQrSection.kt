@@ -54,6 +54,7 @@ import com.bittool.signer.core.l10n.R as L10n
  * secret, so it starts concealed behind its own session ([session], separate from the words'), revealing it does not
  * count as having seen the words, and it is never offered for saving, sharing, printing or copying (no long-press, no
  * share action). The plate is always white with black modules (`QrCodeView`, error correction M up to 600 bytes).
+ * A SLIP-39 share's passphrase note does not call it a BIP39 passphrase ([isSlip39], iOS Revision 19).
  */
 @Composable
 internal fun RecoveryQrSection(
@@ -62,6 +63,7 @@ internal fun RecoveryQrSection(
     session: RecoveryPrivacySession,
     active: Boolean,
     modifier: Modifier = Modifier,
+    isSlip39: Boolean = false,
 ) {
     val colors = SignerTheme.colors
     val typography = SignerTheme.typography
@@ -105,7 +107,12 @@ internal fun RecoveryQrSection(
             modifier = Modifier.fillMaxWidth(),
         )
         if (hasPassphrase) {
-            Callout(stringResource(L10n.string.it_contains_the_x_words_only_your_bip39_passphrase_is, words.size), tone = Tone.Warning)
+            val note = if (isSlip39) {
+                L10n.string.it_contains_the_x_words_only_your_passphrase_is_not
+            } else {
+                L10n.string.it_contains_the_x_words_only_your_bip39_passphrase_is
+            }
+            Callout(stringResource(note, words.size), tone = Tone.Warning)
         }
     }
 }

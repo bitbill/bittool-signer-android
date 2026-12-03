@@ -8,6 +8,7 @@ import com.bittool.signer.core.common.coroutines.runCatchingCancellable
 import com.bittool.signer.core.data.SignerState
 import com.bittool.signer.core.data.SignerStore
 import com.bittool.signer.core.model.UiText
+import com.bittool.signer.core.model.WalletBackupFacts
 import com.bittool.signer.core.model.WalletId
 import com.bittool.signer.core.model.toUiText
 import com.bittool.signer.feature.wallets.common.WalletArgs
@@ -33,6 +34,11 @@ data class WalletDetailUiState(
     val renaming: Boolean = false,
     /** "Unable to Rename" with this message. */
     val renameError: UiText? = null,
+    /**
+     * What kind of backup the wallet comes from (iOS `store.walletBackups`, Revision 19), or null: saved before 1.3.0 and
+     * its password not entered since (shown as BIP39, the passphrase unknown).
+     */
+    val backup: WalletBackupFacts? = null,
 )
 
 @HiltViewModel
@@ -83,6 +89,7 @@ class WalletDetailViewModel @Inject constructor(
             gone = WalletIdentity.isGone(state, walletId),
             renaming = local.renaming && identity != null,
             renameError = local.renameError,
+            backup = walletId?.let { state.walletBackups[it] },
         )
     }
 }

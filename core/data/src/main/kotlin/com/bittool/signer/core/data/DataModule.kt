@@ -14,7 +14,7 @@ import dagger.hilt.components.SingletonComponent
 
 /**
  * `:core:data`'s bindings (ARCHITECTURE.md §4.10). Every implementation is a `@Singleton` with an `@Inject`
- * constructor. Consumed from other modules: `WalletVault`, `JournalCipher`, `Bip39`, `Bip39Seed`,
+ * constructor. Consumed from other modules: `WalletVault`, `JournalCipher`, `Bip39`, `WalletSeed`,
  * `SecureRandomSource` (`:core:crypto`'s `CryptoModule`), `QrCodeEncoder` (`:core:scanner`'s `ScannerModule`),
  * `SignerEngine` / `EngineCalls` (`:core:engine`), dispatchers, clocks, `@SignerDataDir` and
  * `Optional<UiTestEnvironment>` (`:core:common`).

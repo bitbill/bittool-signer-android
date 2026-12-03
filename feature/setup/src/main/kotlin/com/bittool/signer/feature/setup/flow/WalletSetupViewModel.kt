@@ -12,17 +12,21 @@ import com.bittool.signer.core.common.coroutines.DefaultDispatcher
 import com.bittool.signer.core.crypto.SecureRandomSource
 import com.bittool.signer.core.crypto.bip39.Bip39
 import com.bittool.signer.core.crypto.bip39.Bip39Canonical
+import com.bittool.signer.core.crypto.bip39.Bip39Candidates
 import com.bittool.signer.core.crypto.bip39.Bip39Error
 import com.bittool.signer.core.crypto.bip39.Bip39Language
+import com.bittool.signer.core.crypto.slip39.Slip39
 import com.bittool.signer.core.crypto.vault.DeviceKeyStore
 import com.bittool.signer.core.data.SignerState
 import com.bittool.signer.core.data.SignerStore
 import com.bittool.signer.core.model.BackupVerification
+import com.bittool.signer.core.model.RecoveryPhraseKind
 import com.bittool.signer.core.model.SecretText
 import com.bittool.signer.core.model.SignerException
 import com.bittool.signer.core.model.UiText
 import com.bittool.signer.core.model.toUiText
 import com.bittool.signer.core.model.util.Graphemes
+import com.bittool.signer.core.model.util.isUnicodeWhiteSpace
 import com.bittool.signer.core.model.util.trimWhitespacesAndNewlines
 import com.bittool.signer.core.navigation.ConnectRoute
 import com.bittool.signer.core.navigation.SetupIntent
@@ -45,6 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -190,9 +195,11 @@ class WalletSetupViewModel @AssistedInject constructor(
 
     /** Import status and suggestions, recomputed off the main thread on every text change (setup-backup §11.8). */
     private val analysis: Flow<PhraseAnalysis> = if (intent == SetupIntent.Restore) {
-        snapshotFlow { fields.phrase.text.toString() }
-            .distinctUntilChanged()
-            .mapLatest { text -> withContext(analysisDispatcher) { analyze(text) } }
+        combine(
+            snapshotFlow { fields.phrase.text.toString() }.distinctUntilChanged(),
+            _state.map { it.importFormat }.distinctUntilChanged(),
+            ::Pair,
+        ).mapLatest { (text, format) -> withContext(analysisDispatcher) { analyze(text, format) } }
     } else {
         flowOf(PhraseAnalysis.Empty)
     }
@@ -262,6 +269,12 @@ class WalletSetupViewModel @AssistedInject constructor(
     /** The passphrase fields hide but keep their text when switched off (it still counts as a draft secret). */
     fun setUsePassphrase(use: Boolean) = _state.update { it.copy(usePassphrase = use) }
 
+    /** The import page's BIP39 | SLIP-39 tab (iOS `importFormat`): switching clears the error, which named the other one. */
+    fun setImportFormat(format: RecoveryPhraseKind) {
+        if (intent != SetupIntent.Restore || format == _state.value.importFormat) return
+        _state.update { it.copy(importFormat = format, error = null) }
+    }
+
     /**
      * Reads the lock screen again (QA wallets-04): when the flow resumes, e.g. back from the system page "Open
      * Settings" opened. Returns whether the device is secure now.
@@ -296,13 +309,24 @@ class WalletSetupViewModel @AssistedInject constructor(
      * iOS `startImport` (§2.2): an unedited scan is taken with its exact spelling; otherwise the forgiving
      * `interpretations` decide — one reading is accepted, several open the language choice, a failure is the error.
      * Analysed off the main thread (the first call loads every wordlist); a second tap while it runs is ignored.
+     *
+     * iOS Revision 19: under the SLIP-39 tab the words must be one SLIP-39 share that restores the wallet on its own
+     * ([startSlip39Import]); under BIP39 a SLIP-39 share is named as such instead of "unknown words".
      */
     fun startImport() {
         if (_state.value.busy || importJob?.isActive == true || !refreshDeviceSecurity() || !validateOptions()) return
         val text = fields.phrase.text.toString()
+        if (_state.value.importFormat == RecoveryPhraseKind.Slip39) return startSlip39Import(text)
         val scanned = scannedPhrase
         val token = operation
         importJob = viewModelScope.launch {
+            // A SLIP-39 share typed under BIP39 would only be "unknown words": say what it is.
+            if (withContext(analysisDispatcher) { Slip39.isSingleShare(text) }) {
+                if (operation == token) {
+                    _state.update { it.copy(error = UiText.Ios("These words are a SLIP-39 backup. Choose SLIP-39 above to import it.")) }
+                }
+                return@launch
+            }
             val outcome: Result<List<Bip39Canonical>> = withContext(analysisDispatcher) {
                 if (scanned != null && scanned == text) {
                     runCatching { bip39.validatedCanonical(scanned) }.getOrNull()?.let { return@withContext Result.success(listOf(it)) }
@@ -320,6 +344,49 @@ class WalletSetupViewModel @AssistedInject constructor(
                 },
                 onFailure = { error -> _state.update { it.copy(error = (error as SignerException).text) } },
             )
+        }
+    }
+
+    /**
+     * iOS `startSLIP39Import`: a SLIP-39 backup with a single share — 20 or 33 words from the SLIP-39 list and a valid
+     * checksum — goes on to the password step as its normalized words. Otherwise a BIP39 phrase is named as such, and
+     * anything else gets the first problem in the reference order. Backups that need several shares are refused.
+     */
+    private fun startSlip39Import(text: String) {
+        val token = operation
+        importJob = viewModelScope.launch {
+            val canonical = withContext(analysisDispatcher) { Slip39.canonicalSingleShare(text) }
+            if (operation != token) return@launch
+            if (canonical != null) {
+                mnemonic?.wipe()
+                mnemonic = SecretText.of(canonical)
+                importedLanguage = null
+                _state.update { it.copy(languageChoices = emptyList(), error = null).withoutDuplicate() }
+                setPath(listOf(SetupStep.Password))
+                return@launch
+            }
+            val error = withContext(analysisDispatcher) {
+                val bip39Readings = try {
+                    bip39.interpretations(text)
+                } catch (_: Bip39Error) {
+                    emptyList()
+                }
+                if (bip39Readings.isNotEmpty()) {
+                    UiText.Ios("These words are a BIP39 recovery phrase. Choose BIP39 above to import it.")
+                } else {
+                    when (val problem = Slip39.problem(text)) {
+                        is Slip39.Problem.InvalidWords ->
+                            UiText.Ios("Not in the SLIP-39 wordlist: %@", listOf(problem.words.take(3).joinToString(", ") { "“$it”" }))
+                        is Slip39.Problem.WordCount ->
+                            UiText.Ios("A SLIP-39 backup with a single share has 20 or 33 words. These are %lld.", listOf(problem.count.toLong()))
+                        Slip39.Problem.Checksum -> UiText.Ios("These words are not a valid SLIP-39 share. Check each word and their order.")
+                        Slip39.Problem.MultiShare, null -> UiText.Ios(
+                            "This is one share of a backup that needs several. Backups with more than one share can’t be imported yet.",
+                        )
+                    }
+                }
+            }
+            if (operation == token) _state.update { it.copy(error = error) }
         }
     }
 
@@ -373,16 +440,22 @@ class WalletSetupViewModel @AssistedInject constructor(
      * A text the scanner accepted (iOS `WalletSetupFlow.swift:218-228`): a Standard SeedQR becomes its English words, a
      * text with at least one valid reading in any language is taken trimmed (an ambiguous one too: Continue asks), and
      * anything else shows "This QR code does not contain a recovery phrase." The SeedQR checksum is checked on Continue.
+     * iOS Revision 19: a BIP39 phrase or SeedQR selects the BIP39 tab, a SLIP-39 single share the SLIP-39 tab (as its
+     * normalized words).
      */
     fun onRecoveryQrScanned(text: String) {
         if (!_state.value.scanning) return
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
-            val phrase = withContext(analysisDispatcher) { bip39.recoveryPhraseFromQr(text) }
+            val (phrase, format) = withContext(analysisDispatcher) {
+                bip39.recoveryPhraseFromQr(text)?.let { it to RecoveryPhraseKind.Bip39 }
+                    ?: Slip39.canonicalSingleShare(text)?.let { it to RecoveryPhraseKind.Slip39 }
+                    ?: (null to null)
+            }
             if (!_state.value.scanning) return@launch
-            if (phrase != null) {
+            if (phrase != null && format != null) {
                 applyScanned(phrase)
-                _state.update { it.copy(scanning = false, scanError = null) }
+                _state.update { it.copy(scanning = false, scanError = null, importFormat = format) }
             } else {
                 _state.update { it.copy(scanError = UiText.Resource(L10n.string.setup_qr_not_recovery_phrase)) }
             }
@@ -695,13 +768,24 @@ class WalletSetupViewModel @AssistedInject constructor(
         if (path.lastOrNull() == SetupStep.Password) checkForExistingWallet()
     }
 
-    /** iOS `validateOptions()`: name, its length (graphemes), then the passphrase. */
+    /**
+     * iOS `validateOptions()`: name, its length (graphemes), then the passphrase. A SLIP-39 import's passphrase has its
+     * own wording and must be printable ASCII, checked here before anything is derived (iOS Revision 19).
+     */
     private fun validateOptions(): Boolean {
         val name = fields.trimmedName()
+        val state = _state.value
+        val slip39 = intent == SetupIntent.Restore && state.importFormat == RecoveryPhraseKind.Slip39
         val error = when {
             name.isEmpty() -> UiText.Ios("Enter a wallet name.")
             Graphemes.exceeds(name, NAME_LIMIT) -> UiText.Ios("Use a wallet name of 40 characters or fewer.")
-            !fields.passphraseValid(_state.value.usePassphrase) -> UiText.Ios("The BIP39 passphrases must match and cannot be empty.")
+            !fields.passphraseValid(state.usePassphrase) -> if (slip39) {
+                UiText.Ios("The passphrases must match and cannot be empty.")
+            } else {
+                UiText.Ios("The BIP39 passphrases must match and cannot be empty.")
+            }
+            slip39 && state.usePassphrase && !Slip39.isAcceptablePassphrase(fields.passphrase.text) ->
+                Slip39.SeedError.PassphraseNotAscii().text
             else -> null
         }
         _state.update { it.copy(error = error) }
@@ -751,7 +835,8 @@ class WalletSetupViewModel @AssistedInject constructor(
     private fun currentPassphrase(): SecretText =
         if (_state.value.usePassphrase) SecretText.of(fields.passphrase.text) else SecretText.empty()
 
-    private fun analyze(text: String): PhraseAnalysis {
+    private fun analyze(text: String, format: RecoveryPhraseKind): PhraseAnalysis {
+        if (format == RecoveryPhraseKind.Slip39) return analyzeSlip39(text)
         val draft = bip39.draft(text)
         return PhraseAnalysis(
             wordCount = draft.words.size,
@@ -762,7 +847,42 @@ class WalletSetupViewModel @AssistedInject constructor(
         )
     }
 
+    /**
+     * iOS `SLIP39Draft` and the SLIP-39 branch of `RecoveryPhraseAssistant`: the words checked against the SLIP-39 list
+     * (the trailing word while it is still being typed counts as unknown only when no word starts with it), complete
+     * when they form a single share, and completions from the SLIP-39 list.
+     */
+    private fun analyzeSlip39(text: String): PhraseAnalysis {
+        val words = Slip39.normalizedWords(text)
+        // iOS `text.last.map { !$0.isWhitespace }`: the last character is not white space.
+        val endsInWord = text.isNotEmpty() && !isUnicodeWhiteSpace(text.codePointBefore(text.length))
+        val partial = if (endsInWord) words.lastOrNull() else null
+        val last = words.lastIndex
+        val unknown = words.filterIndexed { index, word ->
+            !Slip39.isWord(word) && !(index == last && endsInWord && Slip39.suggestions(word, 1).isNotEmpty())
+        }
+        val suggestions = partial?.let { Slip39.suggestions(it, SUGGESTION_LIMIT) }.orEmpty()
+        val completed = partial?.let(Slip39::isWord) ?: false
+        val candidates = when {
+            suggestions.isNotEmpty() && !(completed && suggestions.size == 1) -> Bip39Candidates.Words(suggestions)
+            completed -> Bip39Candidates.Hidden
+            partial == null -> Bip39Candidates.TypeAWord
+            else -> Bip39Candidates.NoMatch
+        }
+        return PhraseAnalysis(
+            wordCount = words.size,
+            unknownWords = unknown.take(STATUS_UNKNOWN_WORDS),
+            language = null,
+            looksComplete = Slip39.isSingleShare(text),
+            candidates = candidates,
+            format = RecoveryPhraseKind.Slip39,
+        )
+    }
+
     internal companion object {
+        /** The suggestion bar's chips (iOS `limit: 5`). */
+        const val SUGGESTION_LIMIT = 5
+
         /** iOS `trimmedName.count <= 40`. */
         const val NAME_LIMIT = 40
 

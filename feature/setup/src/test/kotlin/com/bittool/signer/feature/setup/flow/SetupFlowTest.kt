@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import com.bittool.signer.core.crypto.testing.InMemoryDeviceKeyStore
 import com.bittool.signer.core.data.testing.FakeSignerStore
 import com.bittool.signer.core.data.testing.FakeSignerStore.Call
+import com.bittool.signer.core.model.RecoveryPhraseKind
 import com.bittool.signer.core.model.SecretText
 import com.bittool.signer.core.navigation.ConnectRoute
 import com.bittool.signer.core.navigation.SetupIntent
@@ -259,6 +261,47 @@ class SetupFlowTest {
         }
     }
 
+    /**
+     * iOS Revision 19: the import page's `BIP39 | SLIP-39` tab sits in the bar, read as "Backup type"; SLIP-39 changes the
+     * step's description, the status line, the passphrase card and its first field; creating has no tab.
+     */
+    @Test
+    fun theImportPageHasABip39AndSlip39Tab() {
+        val model = flow(SetupIntent.Restore)
+        compose.onNodeWithTag("setup.format").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Backup type")))
+        compose.onNodeWithTag("setup.format.bip39").assertIsSelected().assert(hasText("BIP39"))
+        compose.onNodeWithText("Enter the 12, 15, 18, 21 or 24 words", substring = true).assertExists()
+        compose.onNodeWithTag("recovery.status").assert(hasText("12–24 words · any BIP39 language", substring = true))
+
+        compose.onNodeWithTag("setup.format.slip39").assert(hasText("SLIP-39")).performClick()
+        compose.runOnIdle { assertEquals(RecoveryPhraseKind.Slip39, model.uiState.value.importFormat) }
+        compose.onNodeWithTag("setup.format.slip39").assertIsSelected()
+        compose.onNodeWithText("Enter the 20 or 33 words of a SLIP-39 backup", substring = true).assertExists()
+        compose.onNodeWithTag("recovery.status").assert(hasText("20 or 33 words · SLIP-39", substring = true))
+        compose.onNodeWithTag("recovery.input.visible").performTextInput(SLIP39_VECTOR_1)
+        compose.waitForIdle()
+        compose.onNodeWithTag("recovery.status").assert(hasText("20 words · SLIP-39", substring = true))
+        // The passphrase is a Trezor hidden wallet's, not BIP39's.
+        compose.onNodeWithText("Advanced. Opens a Trezor hidden wallet", substring = true).assertExists()
+        compose.onNodeWithTag("setup.usePassphrase").performScrollTo().performClick()
+        compose.onNodeWithTag(PasswordKind.Slip39Passphrase.english).assertExists()
+        compose.onNodeWithTag(PasswordKind.Slip39Passphrase.revealTag).assertExists()
+        compose.onNodeWithTag(PasswordKind.Passphrase.english).assertDoesNotExist()
+        compose.onNodeWithTag(PasswordKind.ConfirmPassphrase.english).assertExists()
+        compose.onNodeWithTag(PasswordKind.Slip39Passphrase.english).performScrollTo().performTextInput("TREZOR")
+        compose.onNodeWithTag(PasswordKind.ConfirmPassphrase.english).performScrollTo().performTextInput("TREZOR")
+        compose.onNodeWithTag("setup.import").performClick()
+        assertStep(2, 2)
+        compose.runOnIdle { assertEquals(SLIP39_VECTOR_1 to "TREZOR", store.calls<Call.ExistingWallet>().single().let { it.mnemonic to it.passphrase }) }
+    }
+
+    @Test
+    fun creatingHasNoBackupTypeTab() {
+        flow()
+        compose.onNodeWithTag("setup.format").assertDoesNotExist()
+        compose.onNodeWithText("BIP39 passphrase").assertExists()
+    }
+
     /** iOS `PassphraseFieldTests.setupShowsTheEyeOnBothPassphraseFields`. */
     @Test
     fun setupShowsTheEyeOnBothPassphraseFields() {
@@ -293,3 +336,8 @@ class SetupFlowTest {
         }
     }
 }
+
+/** Official SLIP-39 vector 1 (python-shamir-mnemonic `vectors.json`). Public. */
+private const val SLIP39_VECTOR_1 = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal " +
+    "husband erode duke ajar critical decision keyboard"
+

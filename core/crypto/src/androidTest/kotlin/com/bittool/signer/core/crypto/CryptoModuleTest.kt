@@ -39,6 +39,7 @@ class CryptoModuleTest {
     @Inject lateinit var bip39: Bip39
     @Inject lateinit var otherBip39: Bip39
     @Inject lateinit var seed: Bip39Seed
+    @Inject lateinit var walletSeed: WalletSeed
     @Inject lateinit var random: SecureRandomSource
 
     @Before
@@ -52,6 +53,7 @@ class CryptoModuleTest {
         assertTrue(bip39 is DefaultBip39)
         assertSame(bip39, otherBip39)
         assertTrue(seed is Pbkdf2Bip39Seed)
+        assertTrue("the store's seed entry (SLIP-39 or BIP39, iOS Revision 19)", walletSeed is DefaultWalletSeed)
         assertTrue(random is SystemSecureRandomSource)
 
         assertTrue(bip39.wordlist(Bip39Language.English).isAvailable)

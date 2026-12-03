@@ -1,0 +1,1 @@
+You can now import a SLIP-39 backup with a single share, such as a Trezor single-share backup; Solana transactions show the contract notice card and more of them can be reviewed; and every prompt is translated.

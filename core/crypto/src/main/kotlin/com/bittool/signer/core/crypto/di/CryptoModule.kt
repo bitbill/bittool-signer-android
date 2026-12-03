@@ -3,9 +3,11 @@ package com.bittool.signer.core.crypto.di
 import android.content.Context
 import com.bittool.signer.core.common.harness.UiTestOverride
 import com.bittool.signer.core.crypto.Bip39Seed
+import com.bittool.signer.core.crypto.DefaultWalletSeed
 import com.bittool.signer.core.crypto.Pbkdf2Bip39Seed
 import com.bittool.signer.core.crypto.SecureRandomSource
 import com.bittool.signer.core.crypto.SystemSecureRandomSource
+import com.bittool.signer.core.crypto.WalletSeed
 import com.bittool.signer.core.crypto.bip39.Bip39
 import com.bittool.signer.core.crypto.bip39.Bip39WordlistSource
 import com.bittool.signer.core.crypto.bip39.DefaultBip39
@@ -47,6 +49,8 @@ abstract class CryptoModule {
     abstract fun uiTestJournalCipher(): JournalCipher
 
     @Binds abstract fun bip39Seed(seed: Pbkdf2Bip39Seed): Bip39Seed
+
+    @Binds abstract fun walletSeed(seed: DefaultWalletSeed): WalletSeed
 
     @Binds abstract fun secureRandom(random: SystemSecureRandomSource): SecureRandomSource
 

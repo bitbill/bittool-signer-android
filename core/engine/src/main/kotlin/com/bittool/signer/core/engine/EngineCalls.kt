@@ -35,7 +35,12 @@ class EngineCalls @Inject constructor(private val engine: SignerEngine) {
     suspend fun mnemonic(entropyHex: CharArray): JsonObject =
         engine.run(EngineOperation.Mnemonic, params("entropy" to JsonPrimitive(String(entropyHex))))
 
-    /** `derivePublicIndex {seed}` (fresh runtime): [seedHex] is the 128-hex native BIP39 seed. Result: the public index. */
+    /**
+     * `derivePublicIndex {seed}` (fresh runtime). [seedHex] is lowercase hex of one of three lengths (engine
+     * `keys.withSeedInput`, iOS Revision 19): 128 characters, a BIP39 seed; 32 or 64, a SLIP-39 128- or 256-bit master
+     * secret, which the engine uses directly as the BIP32 seed (SLIP-10 for Solana), as a Trezor does. Any other length
+     * is refused (`SEED`). Every other operation that takes a `seed` accepts the same three. Result: the public index.
+     */
     suspend fun derivePublicIndex(seedHex: CharArray): JsonObject =
         engine.run(EngineOperation.DerivePublicIndex, params("seed" to JsonPrimitive(String(seedHex))))
 

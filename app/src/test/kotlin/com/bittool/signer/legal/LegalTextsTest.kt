@@ -62,7 +62,9 @@ class LegalTextsTest {
         for (flavor in flavors) for (document in LegalDocument.entries) {
             val blocks = blocks(flavor, document)
             assertEquals(LegalBlock.Kind.Version, blocks.first().kind, "$flavor ${document.name}")
-            assertTrue(blocks.first().text.startsWith("Version 1.1"), "$flavor ${document.name}: the UI tests look for Version 1.1")
+            // Terms of Use 1.2 (iOS Revision 19, 19 sections, effective 1 December 2026); the Privacy Policy stays 1.1.
+            val version = if (document == LegalDocument.Terms) "Version 1.2" else "Version 1.1"
+            assertTrue(blocks.first().text.startsWith(version), "$flavor ${document.name}: the UI tests look for $version")
             // The contact block ends both documents: three separate blocks after the Contact heading.
             val contact = blocks.indexOfLast { it.kind == LegalBlock.Kind.Heading && it.text.endsWith("Contact") }
             assertEquals(
@@ -72,8 +74,22 @@ class LegalTextsTest {
             )
         }
         val terms = blocks("apk", LegalDocument.Terms).filter { it.kind == LegalBlock.Kind.Heading }.map { it.text }
-        assertEquals(16, terms.size)
-        assertTrue(terms.last() == "16. Contact")
+        assertEquals(19, terms.size)
+        assertTrue(terms.last() == "19. Contact")
+    }
+
+    /**
+     * Terms 1.2 marks a few phrases `**bold**`: the markers come in pairs within a block, so the page draws them bold
+     * and never shows an asterisk (`LegalDocumentView.boldSpans`; the iOS fix for literal asterisks is not needed here).
+     */
+    @Test
+    fun boldMarkersComeInPairs() {
+        for (flavor in flavors) for (document in LegalDocument.entries) {
+            for (block in blocks(flavor, document)) {
+                assertEquals(0, Regex("""\*\*""").findAll(block.text).count() % 2, "$flavor ${document.name}: ${block.text.take(60)}")
+            }
+        }
+        assertTrue(text("apk", LegalDocument.Terms).contains("**"), "Terms 1.2 has bold phrases")
     }
 
     /** iOS `aWrappedParagraphStaysOneBlock` on the Android texts: section 7's first paragraph is one block. */
@@ -88,16 +104,17 @@ class LegalTextsTest {
         }
     }
 
-    /** The flavors differ only in their distribution clause (Terms §15, Privacy §10); everything else is shared. */
+    /** The flavors differ only in their distribution clause (Terms §18, Privacy §10); everything else is shared. */
     @Test
     fun theFlavorsDifferOnlyInTheDistributionClause() {
         for (document in LegalDocument.entries) {
-            val clause = if (document == LegalDocument.Terms) "15." else "10."
+            val clause = if (document == LegalDocument.Terms) "18." else "10."
             fun shared(flavor: String) = sections(text(flavor, document)).filterKeys { !it.startsWith(clause) }
             assertEquals(shared("apk"), shared("play"), document.name)
         }
         assertTrue(text("apk", LegalDocument.Terms).contains("apksigner verify --print-certs"), "the APK verification steps")
-        assertTrue(text("play", LegalDocument.Terms).contains("## 15. Google Play"))
+        assertTrue(text("play", LegalDocument.Terms).contains("## 18. Google Play"))
+        assertTrue(text("apk", LegalDocument.Terms).contains("## 18. Direct download"))
         assertFalse(text("play", LegalDocument.Terms).contains("apksigner"))
     }
 

@@ -163,8 +163,13 @@ data class ReviewContract(
         }
     }
 
-    /** `[project, category]` joined by `" · "`, or null ("Uniswap · infra"). */
-    val subtitle: String? get() = listOfNotNull(project, category).filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    /**
+     * `[project, category]` joined by `" · "`, or null ("Uniswap · infra"). The model has no catalogue: the interface
+     * passes [category] (`ReviewText.category`) so the library's category word is drawn in the interface language,
+     * while the names stay as the library wrote them (iOS `ReviewContract.subtitle`, Revision 18).
+     */
+    fun subtitle(category: (String) -> String = { it }): String? =
+        listOfNotNull(project, this.category?.let(category)).filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 
     /** Which notice the review shows (iOS `ContractNotice.Kind`). */
     val noticeKind: ContractNoticeKind
@@ -175,10 +180,13 @@ data class ReviewContract(
             else -> ContractNoticeKind.UnlistedSpender
         }
 
-    /** The identification line: `name — subtitle` when known, the token text for a registry token, else null. */
-    val noticeDetail: String?
-        get() = when (noticeKind) {
-            ContractNoticeKind.Known -> listOfNotNull(name, subtitle).joinToString(" — ")
+    /**
+     * The identification line: `name — subtitle` when known ("Jupiter Aggregator v6 (swap program) — Jupiter · aggregator"),
+     * the token text for a registry token, else null. [category] translates the category word (see [subtitle]).
+     */
+    fun noticeDetail(category: (String) -> String = { it }): String? =
+        when (noticeKind) {
+            ContractNoticeKind.Known -> listOfNotNull(name, subtitle(category)).joinToString(" — ")
             ContractNoticeKind.Token -> token
             else -> null
         }

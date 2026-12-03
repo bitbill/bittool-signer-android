@@ -66,5 +66,10 @@ for f in wallet-pairing-current.json wallet-pairing-no-mode-receiver-extension.j
   cp "$IOS/docs/bittool-handoff/fixtures/$f" "$KH2_ASSETS/$f"
 done
 echo "KH v2 vectors and wallet-pairing fixtures synced from iOS (docs/, core/engine/src/androidTest/assets/kh2/)"
+# iOS Revision 18: a real mainnet Jupiter swap (v0, lookup table, Compute Budget opcode 4) for the device test that runs
+# the bundled engine on it (SolanaContractNoticeDeviceTest): the known-program card and the decoded opcode.
+FIXTURE_ASSETS="$ROOT/core/engine/src/androidTest/assets/fixtures"
+mkdir -p "$FIXTURE_ASSETS"
+cp "$IOS/engine/test/fixtures/solana-mainnet-compute-budget-4.json" "$FIXTURE_ASSETS/"
 "$ROOT/tools/l10n/sync-from-ios.sh" "$IOS"
 echo "Next: tools/gradle-slot.sh ./gradlew :core:engine:testDebugUnitTest :core:engine:connectedDebugAndroidTest"

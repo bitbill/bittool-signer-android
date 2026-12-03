@@ -3,6 +3,7 @@ package com.bittool.signer.core.data
 import com.bittool.signer.core.common.time.MonotonicClock
 import com.bittool.signer.core.common.time.SystemMonotonicClock
 import com.bittool.signer.core.common.time.WallClock
+import com.bittool.signer.core.crypto.DefaultWalletSeed
 import com.bittool.signer.core.crypto.SecureRandomSource
 import com.bittool.signer.core.crypto.SystemSecureRandomSource
 import com.bittool.signer.core.crypto.testing.InMemoryDeviceKeyStore
@@ -113,7 +114,7 @@ class RealStoreFixture(
             publicRepository = publicWallets,
             receiptRepository = receipts,
             bip39 = bip39,
-            bip39Seed = seed,
+            walletSeed = DefaultWalletSeed(seed),
             random = random,
             qrEncoder = encoder,
             clock = clock,

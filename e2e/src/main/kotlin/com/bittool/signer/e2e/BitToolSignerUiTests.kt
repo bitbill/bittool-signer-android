@@ -14,10 +14,14 @@ import com.bittool.signer.e2e.support.Fixtures.MISMATCH_PASSWORD
 import com.bittool.signer.e2e.support.Fixtures.PUBLIC_RECOVERY_PHRASE
 import com.bittool.signer.e2e.support.Fixtures.PUBLIC_SIGNING_REQUEST
 import com.bittool.signer.e2e.support.Fixtures.RECOVERED_PASSWORD
+import com.bittool.signer.e2e.support.Fixtures.SLIP39_FINGERPRINT
+import com.bittool.signer.e2e.support.Fixtures.SLIP39_PASSPHRASE
+import com.bittool.signer.e2e.support.Fixtures.SLIP39_PHRASE
 import com.bittool.signer.e2e.support.Fixtures.SOLANA_LOOKUP_TABLE_REQUEST
 import com.bittool.signer.e2e.support.Fixtures.SPANISH_PHRASE
 import com.bittool.signer.e2e.support.Fixtures.UPDATED_PASSWORD
 import com.bittool.signer.e2e.support.Fixtures.WRONG_PASSWORD
+import com.bittool.signer.e2e.support.Shell
 import com.bittool.signer.e2e.support.SignerTestCase
 import com.bittool.signer.e2e.support.Target
 import org.junit.Assert.assertEquals
@@ -375,6 +379,72 @@ class BitToolSignerUiTests : SignerTestCase() {
         assertEquals(PUBLIC_RECOVERY_PHRASE, ui.textOf(input))
         ui.scrollToExistence(name)
         assertEquals("Travel Signer", ui.textOf(name))
+
+        // iOS Revision 19: the chosen tab is part of the draft, kept with the words.
+        ui.click(ui.tag("setup.format.slip39"))
+        ui.waitFor(input, 5_000)
+        ui.setText(input, SLIP39_PHRASE)
+        assertLabelContains(ui.tag("recovery.status"), "20 words · SLIP-39")
+        app.backgroundAndReactivate()
+        assertStep(1, 2)
+        assertTrue("The SLIP-39 tab stays chosen.", ui.isSelected(ui.tag("setup.format.slip39")))
+        assertEquals(SLIP39_PHRASE, ui.textOf(input))
+        assertLabelContains(ui.tag("recovery.status"), "20 words · SLIP-39")
+    }
+
+    /**
+     * iOS Revision 19 (brief 04 §4): a SLIP-39 single share imports with its passphrase, typed **on the keyboard** into
+     * the focused passphrase fields — key events go to whatever has the focus, so the text arriving whole shows that no
+     * Autofill panel, "suggest a strong password" sheet or other system window took the focus away (no other test types
+     * into a passphrase field; they set the text without focusing it). Official vector 1 + "TREZOR" is the Trezor
+     * wallet 828ECAB2.
+     */
+    @Test
+    fun testSlip39ImportTypesItsPassphraseOnTheKeyboard() {
+        app.launch()
+        openSetup(Setup.Restore)
+        val input = ui.tag("recovery.input.visible")
+        ui.waitFor(input, 5_000)
+        assertTrue("BIP39 is the default tab.", ui.isSelected(ui.tag("setup.format.bip39")))
+        // The BIP39 passphrase field first: focused and typed on the keyboard the same way, then emptied.
+        ui.scrollToExistence(ui.tag("setup.usePassphrase"))
+        ui.setSwitch(ui.tag("setup.usePassphrase"), on = true)
+        typeOnKeyboard(ui.tag("BIP39 passphrase"), "Bip39Words")
+        ui.clear(ui.tag("BIP39 passphrase"))
+        ui.setSwitch(ui.tag("setup.usePassphrase"), on = false)
+        repeat(3) { ui.swipeDown() }
+        ui.click(ui.tag("setup.format.slip39"))
+        assertLabelContains(ui.tag("recovery.status"), "20 or 33 words · SLIP-39")
+        ui.setText(input, SLIP39_PHRASE)
+        assertLabelContains(ui.tag("recovery.status"), "20 words · SLIP-39")
+        ui.scrollToExistence(ui.tag("setup.usePassphrase"))
+        ui.setSwitch(ui.tag("setup.usePassphrase"), on = true)
+        assertExists(ui.containing("Opens a Trezor hidden wallet"), "SLIP-39's passphrase is a Trezor hidden wallet's.")
+
+        typeOnKeyboard(ui.tag("Passphrase"), SLIP39_PASSPHRASE)
+        typeOnKeyboard(ui.tag("Confirm passphrase"), SLIP39_PASSPHRASE)
+        ui.tap(ui.tag("setup.import"))
+
+        assertStep(2, 2)
+        ui.type(FIXTURE_PASSWORD, into = ui.tag("Wallet password"))
+        ui.type(FIXTURE_PASSWORD, into = ui.tag("Confirm password"))
+        ui.tap(ui.tag("setup.finish"))
+        ui.waitFor(ui.labeled("Wallet Imported"), 60_000)
+        assertExists(ui.containing(SLIP39_FINGERPRINT), "Vector 1 with its passphrase is the Trezor wallet $SLIP39_FINGERPRINT.")
+    }
+
+    /**
+     * Focuses [field] with a tap, waits for the system keyboard, then types [text] as key events (`input text`, which
+     * goes to the focused window) and checks the field received every character and still has the focus.
+     */
+    private fun typeOnKeyboard(field: Target, text: String) {
+        ui.scrollToExistence(field)
+        ui.click(field)
+        assertTrue("$field has the focus.", ui.waitUntil(5_000) { field.locate(ui)?.isFocused == true })
+        assertTrue("The keyboard is up for $field.", ui.waitUntil(5_000) { Shell.run("dumpsys input_method").contains("mInputShown=true") })
+        Shell.run("input text $text")
+        assertTrue("$field received all ${text.length} characters.", ui.waitUntil(5_000) { ui.textOf(field).length == text.length })
+        assertTrue("$field kept the focus: nothing took it.", field.locate(ui)?.isFocused == true)
     }
 
     // MARK: - Signing
@@ -1028,7 +1098,7 @@ class BitToolSignerUiTests : SignerTestCase() {
         // Legal documents are part of the app: no browser, no network.
         ui.tap(ui.labeled("Terms of Use"))
         ui.waitFor(ui.title("Terms of Use"), 5_000)
-        ui.waitFor(ui.containing("Version 1.1"), 5_000)
+        ui.waitFor(ui.containing("Version 1.2"), 5_000)
         ui.goBack()
         ui.tap(ui.labeled("Privacy Policy"))
         ui.waitFor(ui.title("Privacy Policy"), 5_000)

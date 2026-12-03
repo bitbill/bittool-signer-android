@@ -61,8 +61,8 @@ Published certificate SHA-256 (apk; play under A): _____________________________
 ## 3. Version and build number
 
 - **versionName** is `signerVersionName` in `app/build.gradle.kts`. It stays in step with the iOS `MARKETING_VERSION`; `verify-release.sh` compares the two. A bump is a one-line commit.
-- **versionCode** is `MAJOR·1 000 000 + MINOR·10 000 + PATCH·100 + BUILD`, with MINOR, PATCH and BUILD each in 0–99. For example, 1.0.0 (1) gave **1000001** and 1.1.0 (2) gives **1010002**. Both flavors use the same versionCode.
-- **BUILD** defaults to the iOS `CURRENT_PROJECT_VERSION` (2 for 1.1.0), so Settings shows "1.1.0 (2)" like iOS (DECISIONS §10). To re-issue the same versionName, for example after Play rejected an upload, pass `--build-number N` (the script forwards `-Psigner.buildNumber=N`).
+- **versionCode** is `MAJOR·1 000 000 + MINOR·10 000 + PATCH·100 + BUILD`, with MINOR, PATCH and BUILD each in 0–99. For example, 1.0.0 (1) gave **1000001**, 1.1.0 (2) gave **1010002**, 1.2.0 (3) was **1020003** (built, never released) and 1.3.0 (4) gives **1030004**. Both flavors use the same versionCode.
+- **BUILD** defaults to the iOS `CURRENT_PROJECT_VERSION` (4 for 1.3.0), so Settings shows "1.3.0 (4)" like iOS (DECISIONS §10). To re-issue the same versionName, for example after Play rejected an upload, pass `--build-number N` (the script forwards `-Psigner.buildNumber=N`).
   - Play never accepts a versionCode twice, even for an upload that was never released.
   - Under option A, an `apk` user moving to Play, or the reverse, needs a versionCode that does not decrease.
 - The script checks the versionName, versionCode, `minSdk 26`, `targetSdk 36` and ABIs (`arm64-v8a armeabi-v7a x86_64`) in all three artifacts, and checks that the artifacts agree.
@@ -121,7 +121,7 @@ This is an open point for the owner of `app/**` and the legal review (§8). The 
 tools/release/verify-release.sh                    # any machine; debug-signed (labelled) when no release key is configured
 tools/release/verify-release.sh --release          # the release candidate: release key, clean tree, iOS repo; warnings fail
 tools/release/verify-release.sh --checks-only      # re-check the artifacts already in app/build (no Gradle)
-tools/release/verify-release.sh --build-number 3   # re-issue 1.1.0 as 1010003
+tools/release/verify-release.sh --build-number 5   # re-issue 1.3.0 as 1030005
 tools/release/verify-release.sh --ios none         # no iOS repository: compare with the Android pins only (warns)
 ```
 
@@ -188,7 +188,7 @@ An iOS path without `engine/bundle-manifest.json` (a wrong `--ios`, `SIGNER_IOS_
 
 ## 6. Engine byte-identity with iOS
 
-There is one engine (DECISIONS §11). `core/engine/src/main/assets/engine/signer.js` is the iOS file, byte for byte, and its SHA-256 is pinned in `EngineBundle.EXPECTED_SHA256` / `EXPECTED_BYTES`. The engine checks the pin at runtime before it compiles the file, `EngineDigestTest` checks it at build time, and `verify-release.sh` checks it in every artifact. The released 1.0.0 (71af693) carried `4b3717599e8ee3ed9d2480e640e7203731543cc8ab0f2c3cec3b78e6f400fa19` (1,181,432 bytes; the 2026-10-21 dry run in §14 had an earlier engine); 1.1.0 carries `f774f1f2b0614e7faec0eeac30ee216bd351ae4f2a326846a057b489a7c01a96` (1,203,208 bytes: KH v2, then iOS Revisions 13–17 — Solana address lookup tables, every EVM chain with 60 named, EIP-7702, translated warnings and refusals, the fixes for the external 1.1.0 audit, and in Revision 17 the independent-audit fixes M-01 and M-03–M-06 with Android's BTS-02 and BTS-11).
+There is one engine (DECISIONS §11). `core/engine/src/main/assets/engine/signer.js` is the iOS file, byte for byte, and its SHA-256 is pinned in `EngineBundle.EXPECTED_SHA256` / `EXPECTED_BYTES`. The engine checks the pin at runtime before it compiles the file, `EngineDigestTest` checks it at build time, and `verify-release.sh` checks it in every artifact. The released 1.0.0 (71af693) carried `4b3717599e8ee3ed9d2480e640e7203731543cc8ab0f2c3cec3b78e6f400fa19` (1,181,432 bytes; the 2026-10-21 dry run in §14 had an earlier engine); 1.1.0 carries `f774f1f2b0614e7faec0eeac30ee216bd351ae4f2a326846a057b489a7c01a96` (1,203,208 bytes: KH v2, then iOS Revisions 13–17 — Solana address lookup tables, every EVM chain with 60 named, EIP-7702, translated warnings and refusals, the fixes for the external 1.1.0 audit, and in Revision 17 the independent-audit fixes M-01 and M-03–M-06 with Android's BTS-02 and BTS-11); 1.2.0 (built, never released) carried `e1e0bcd648be5fdc2fbdcd77dec489be75792d91782ce754de9d6debb97ea3d1` (1,203,830 bytes, iOS Revision 18: the contract notice card for Solana programs, Compute Budget opcodes 1 and 4 decoded and opcode 0 refused, and 127 more catalogue keys); 1.3.0 carries `d484d99dc0dffdf76dfd543a51cb21b2395d60b2dc4d4aaacd08098f94e29e37` (1,203,860 bytes, iOS Revision 19: one change, `keys.withSeedInput` also takes a 32- or 64-hex-character SLIP-39 master secret as the BIP32 seed, beside the 128-character BIP39 seed; plus 23 catalogue keys for SLIP-39 import, the wallet page and the backup page).
 
 When iOS ships a new engine:
 
@@ -220,12 +220,12 @@ Publish the engine SHA-256 next to the APK SHA-256 on bittool.com/signer. The ap
 
 ## 8. Legal-text review (manual, legal owner)
 
-**Status: open (backlog B18).** The Android Terms of Use and Privacy Policy are drafts derived from iOS version 1.1. They need sign-off by the legal owner before the first release of either flavor (DECISIONS §9.5).
+**Status: open (backlog B18).** The Android Terms of Use are version 1.2 (iOS Revision 19: 19 sections, effective 1 December 2026, copied byte for byte from the brief 04 `legal/` files, which keep Android's platform wording and distribution clause); the Privacy Policy is the version 1.1 draft. Neither has been reviewed by a lawyer; they need sign-off by the legal owner before release (DECISIONS §9.5). If bittool.com/signer also publishes the Terms, the site needs the 1.2 text too.
 
 | File | Notes |
 |---|---|
 | `app/src/apk/assets/legal/TERMS_OF_USE.txt`, `PRIVACY_POLICY.txt` | Direct download. The Terms contain the `apksigner verify --print-certs` instruction and the published-fingerprint clause. Privacy §10 is "Direct download". |
-| `app/src/play/assets/legal/TERMS_OF_USE.txt`, `PRIVACY_POLICY.txt` | Google Play. Terms §15 and Privacy §10 are "Google Play". |
+| `app/src/play/assets/legal/TERMS_OF_USE.txt`, `PRIVACY_POLICY.txt` | Google Play. Terms §18 and Privacy §10 are "Google Play". |
 | `core/data/src/main/assets/legal/THIRD_PARTY_LICENSES_ANDROID.txt` | The Android dependency notices (backlog B19): compare with `dependencies-*.txt` of the archive. |
 | `core/data/src/main/assets/legal/THIRD_PARTY_LICENSES.txt` | The engine's notices, a copy of the iOS file; `verify-release.sh` checks the identity |
 
@@ -238,8 +238,8 @@ The review covers:
 
 `LegalTextsTest` (in `app/src/test`) also fixes the structure:
 
-- the "Version 1.1" line comes first;
-- the Terms have 16 sections ending "16. Contact";
+- the version line comes first ("Version 1.2" for the Terms, "Version 1.1" for the Privacy Policy);
+- the Terms have 19 sections ending "19. Contact", and their `**bold**` markers come in pairs (drawn bold, never as asterisks);
 - the only URL is `https://bittool.com/signer`;
 - there is no iOS-only wording;
 - the two flavors differ only in the distribution clause.
@@ -389,7 +389,7 @@ Wallet device keys (AES-256-GCM) are generated in StrongBox when the phone repor
 - [ ] Play install: a language switch works for every language. There is no language split, so a missing language here means a packaging fault.
 - [ ] The flavor content, on each install. The screenshot tour (§10) covers only the `apk` debug build, so check the `play` build here:
   - Settings › Fully Open Source › This build. The `apk` release shows Distribution "Direct download (APK)", and its Signing certificate equals the published fingerprint (§4). The Play internal-testing install shows "Google Play", and the Play app signing certificate, which equals the `apk` one under option A.
-  - Terms of Use and Privacy Policy. The `apk` build shows the direct-download clauses, with the `apksigner` verification steps. The Play build shows the Google Play clauses (Terms §15, Privacy §10).
+  - Terms of Use and Privacy Policy. The `apk` build shows the direct-download clauses, with the `apksigner` verification steps. The Play build shows the Google Play clauses (Terms §18, Privacy §10).
 
 ---
 
@@ -443,8 +443,28 @@ Wallet device keys (AES-256-GCM) are generated in StrongBox when the phone repor
 ## 12a. Release notes
 
 Play Console › Release › *Release notes*, one sentence per language. The sentences are the iOS App Store *What's New*
-lines word for word (iOS `docs/Release-Notes-1.1.0.md`); `docs/Release-Notes-1.1.0.md` here has all 21 in Play's
+lines word for word (iOS `docs/Release-Notes-<version>.md`); `docs/Release-Notes-<version>.md` here has all 21 in Play's
 `<lang>` format, and `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` holds the English one.
+
+**1.3.0 (1030004):** You can now import a SLIP-39 backup with a single share, such as a Trezor single-share backup; Solana transactions show the contract notice card and more of them can be reviewed; and every prompt is translated.
+
+What changed for a reviewer: still no Internet permission, analytics or account. 1.2.0 was never released, so 1.3.0
+carries its changes (below) as well. The import page has a `BIP39 | SLIP-39` tab: SLIP-39 takes one share that restores
+the wallet on its own (20 or 33 words, Trezor's single-share backup; a share of a backup that needs several is refused).
+The share's master secret is the wallet's BIP32 seed, exactly as a Trezor derives its keys, and its optional passphrase
+(a Trezor hidden wallet) is printable ASCII only. The vault format is unchanged: it stores the normalized 20 or 33 words.
+The wallet page shows grey BIP39 / SLIP-39 / Passphrase ticks, recorded beside the public keys under the same HMAC (whether
+a passphrase exists, never the passphrase); a wallet from an earlier version gets them once its password is entered.
+The Terms of Use are version 1.2 (19 sections, effective 1 December 2026); the Privacy Policy is unchanged (1.1).
+Release notes: `docs/Release-Notes-1.3.0.md`, `fastlane/metadata/android/en-US/changelogs/1030004.txt`.
+
+**1.2.0 (1020003, built but never released; its changes ship in 1.3.0):** Solana transactions now show the contract notice card, some Solana transactions that could not be reviewed now can be, and every prompt in the app is now translated.
+
+What changed for a reviewer: still no Internet permission, analytics or account. A Solana review now names the program
+it calls in the same notice card EVM contracts get (amber when the bundled library lists it, grey when it does not; never
+green), with no change to the risk level or the acknowledgement. Transactions that set Compute Budget opcode 1 or 4
+(Jupiter swaps among them) are reviewed instead of refused; the retired opcode 0 is refused with a translated reason.
+Library categories ("dex", "bridge", …) and the engine's refusals are drawn in all 20 translations (iOS Revision 18).
 
 **1.1.0 (1010002):** The wallet-level pairing code is now version 2 and carries a wallet-identity signature; it needs BitTool Wallet 1.1.0 or later. Signing now covers any EVM chain (60 are named, the rest are shown by chain ID), EIP-7702 delegations and Solana v0 transactions with address lookup tables; anything the device cannot read offline is marked for you to confirm.
 

@@ -2,6 +2,8 @@ package com.bittool.signer.core.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.bittool.signer.core.common.time.MonotonicClock
+import com.bittool.signer.core.common.time.SystemMonotonicClock
 import com.bittool.signer.core.common.time.WallClock
 import com.bittool.signer.core.crypto.SecureRandomSource
 import com.bittool.signer.core.crypto.SystemSecureRandomSource
@@ -79,12 +81,14 @@ class DeviceStore private constructor(
         /**
          * Runs [body] over a fresh store. [deviceKeys] is the vault's outer layer (`InMemoryDeviceKeyStore`, as iOS
          * `SessionDeviceKeys`, unless a test passes the Keystore); Keystore keys the test's wallets still hold at the
-         * end are removed. [clock] is the vault's wall clock (creation dates, attempt delays).
+         * end are removed. [clock] is the vault's wall clock (creation dates, the informational `retryAfter`);
+         * [elapsed] its monotonic clock, which decides the attempt delays (audit M-02).
          */
         fun run(
             random: SecureRandomSource = SystemSecureRandomSource(),
             deviceKeys: DeviceKeyStore = InMemoryDeviceKeyStore(),
             clock: WallClock = WallClock { System.currentTimeMillis() },
+            elapsed: MonotonicClock = SystemMonotonicClock(),
             body: suspend DeviceStore.() -> Unit,
         ) = runBlocking {
             val dir = File(DeviceEngine.context.cacheDir, "signer-store-" + UUID.randomUUID()).apply { mkdirs() }
@@ -100,6 +104,7 @@ class DeviceStore private constructor(
                 deviceKeys = deviceKeys,
                 random = random,
                 clock = clock,
+                elapsed = elapsed,
             )
             try {
                 withTimeout(300_000) { withContext(Dispatchers.Main) { DeviceStore(engine, fixture, this).body() } }

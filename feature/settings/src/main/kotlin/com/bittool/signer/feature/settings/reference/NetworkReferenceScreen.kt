@@ -80,6 +80,7 @@ import com.bittool.signer.core.model.registry.TokenRegistryEntry
 import com.bittool.signer.core.ui.clipboard.SignerClipboard
 import com.bittool.signer.core.ui.logo.TokenIcon
 import com.bittool.signer.core.ui.review.ContractCategoryGlyph
+import com.bittool.signer.core.ui.text.rememberReviewText
 import com.bittool.signer.core.ui.wallet.isolate
 import com.bittool.signer.feature.settings.SettingsPage
 import com.bittool.signer.feature.settings.rememberResumed
@@ -104,6 +105,9 @@ object ReferenceTags {
 @Composable
 fun NetworkReferenceScreen(onBack: () -> Unit, modifier: Modifier = Modifier, viewModel: NetworkReferenceViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Category words in the interface language, for the contract rows and the search (iOS Revision 18).
+    val reviewText = rememberReviewText()
+    LaunchedEffect(reviewText) { viewModel.onCategoryNames(reviewText::category) }
     NetworkReferenceContent(
         state = state,
         query = viewModel.query,
@@ -275,11 +279,13 @@ private fun TokenRow(token: TokenRegistryEntry, toast: StatusToastState) {
 private fun ContractRow(contract: KnownContractEntry, toast: StatusToastState) {
     val colors = SignerTheme.colors
     val typography = SignerTheme.typography
+    val reviewText = rememberReviewText()
     CopyMenuRow(address = contract.address, toast = toast, tag = ReferenceTags.CONTRACT_ROW) {
         ContractCategoryGlyph(contract.categoryKind, size = 36.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(contract.name, style = typography.body.semibold(), color = colors.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${contract.project} · ${contract.category}", style = typography.caption, color = colors.secondaryLabel)
+            // The project is a name; the library's category word is drawn in the interface language.
+            Text("${contract.project} · ${reviewText.category(contract.category)}", style = typography.caption, color = colors.secondaryLabel)
             Text(
                 text = AddressFormatter.short(contract.address, 8, 6),
                 style = typography.caption.monospaced().ltr(),

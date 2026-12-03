@@ -74,13 +74,15 @@ private class GroupedSectionScopeImpl : GroupedSectionScope {
  * secondary; laid out with `localizedDirection`, so in a right-to-left interface a footer that has no translation yet
  * keeps its full stop at its end, QA sign-02). Callouts and full-bleed headers float outside the card: put them next
  * to the section, not in it. Not lazy: a section holds a handful of rows; long lists use `LazyColumn` items with the
- * same row composables.
+ * same row composables. [headerAccessory] sits under the header, above the card (iOS a `VStack` in the section header,
+ * e.g. the wallet page's backup ticks under "Security"), with the header's insets.
  */
 @Composable
 fun GroupedSection(
     modifier: Modifier = Modifier,
     header: String? = null,
     footer: String? = null,
+    headerAccessory: (@Composable () -> Unit)? = null,
     content: GroupedSectionScope.() -> Unit,
 ) {
     val colors = SignerTheme.colors
@@ -93,9 +95,12 @@ fun GroupedSection(
                 style = typography.subheadline.semibold(),
                 color = colors.accentOnTint,
                 modifier = Modifier
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (headerAccessory != null) 0.dp else 8.dp)
                     .semantics { heading() },
             )
+        }
+        if (headerAccessory != null) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = if (header != null) 6.dp else 8.dp, bottom = 8.dp)) { headerAccessory() }
         }
         if (items.isNotEmpty()) {
             Column(

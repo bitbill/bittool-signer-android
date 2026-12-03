@@ -2,6 +2,7 @@ package com.bittool.signer.core.data.doubles
 
 import com.bittool.signer.core.common.time.WallClock
 import com.bittool.signer.core.crypto.Bip39Seed
+import com.bittool.signer.core.crypto.DefaultWalletSeed
 import com.bittool.signer.core.crypto.SecureRandomSource
 import com.bittool.signer.core.crypto.bip39.Bip39
 import com.bittool.signer.core.crypto.vault.JournalCipher
@@ -69,7 +70,7 @@ class StoreFixture(
         publicRepository = publicWallets,
         receiptRepository = receipts,
         bip39 = bip39,
-        bip39Seed = seed,
+        walletSeed = DefaultWalletSeed(seed),
         random = random,
         qrEncoder = encoder,
         clock = clock,

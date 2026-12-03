@@ -6,11 +6,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import com.bittool.signer.e2e.support.Args
 import com.bittool.signer.e2e.support.DeviceSetupRule
+import com.bittool.signer.e2e.support.Fixtures
 import com.bittool.signer.e2e.support.Fixtures.APPROVE_KNOWN_SPENDER_REQUEST
 import com.bittool.signer.e2e.support.Fixtures.EVM_UNNAMED_CHAIN_REQUEST
 import com.bittool.signer.e2e.support.Fixtures.FIXTURE_PASSWORD
 import com.bittool.signer.e2e.support.Fixtures.PUBLIC_RECOVERY_PHRASE
 import com.bittool.signer.e2e.support.Fixtures.PUBLIC_SIGNING_REQUEST
+import com.bittool.signer.e2e.support.Fixtures.SLIP39_FINGERPRINT
+import com.bittool.signer.e2e.support.Fixtures.SLIP39_PASSPHRASE
+import com.bittool.signer.e2e.support.Fixtures.SLIP39_PHRASE
 import com.bittool.signer.e2e.support.Fixtures.SOLANA_LOOKUP_TABLE_REQUEST
 import com.bittool.signer.e2e.support.Fixtures.SPANISH_PHRASE
 import com.bittool.signer.e2e.support.Shots
@@ -93,9 +97,204 @@ class ScreenshotTour {
         if (problems.isNotEmpty()) fail("The chain reviews met ${problems.size} problem(s):\n" + problems.joinToString("\n"))
     }
 
+    /**
+     * iOS `solanaContractNotice` (Revision 18, same shot names 70–74): a Jupiter swap shows the amber known-program card,
+     * an unlisted program the grey card, a plain SOL transfer no card, a swap with Compute Budget opcode 4 reaches the
+     * review (it used to be refused), and Settings › Networks, Tokens & Contracts › Solana › Contracts shows the library's
+     * category words in the run's language. Light and dark (prefixes `<language>-light` / `<language>-dark`); the language
+     * is the run's `locale` extra argument (en by default).
+     */
+    @Test
+    fun solanaContractNotice() {
+        val language = Args.locale ?: "en"
+        val requests = listOf(
+            Triple("70-solana-jupiter", Fixtures.SOLANA_JUPITER_REQUEST, true),
+            Triple("71-solana-unlisted", Fixtures.SOLANA_UNLISTED_REQUEST, true),
+            Triple("72-solana-transfer", Fixtures.SOLANA_TRANSFER_REQUEST, false),
+            Triple("73-solana-compute-budget-4", Fixtures.SOLANA_COMPUTE_BUDGET_4_REQUEST, true),
+        )
+        try {
+            for (dark in listOf(false, true)) {
+                prefix = "$language-" + if (dark) "dark" else "light"
+                Shots.prepare(prefix)
+                for ((name, request, hasNotice) in requests) {
+                    soft(name) {
+                        if (!reviewOf(request, dark)) {
+                            problems += "$prefix $name did not reach the review"
+                            return@soft
+                        }
+                        shot(name)
+                        val notice = ui.tag("review.contractNotice")
+                        val shown = ui.scrollToExistence(notice)
+                        if (shown != hasNotice) problems += "$prefix $name: the contract notice is ${if (shown) "shown" else "absent"}"
+                        if (shown && hasNotice) {
+                            settle()
+                            shot("$name-notice")
+                        }
+                    }
+                }
+                solanaContractDirectoryShot(dark)
+            }
+        } finally {
+            app.forceStop()
+        }
+        if (problems.isNotEmpty()) fail("The Solana contract notice tour met ${problems.size} problem(s):\n" + problems.joinToString("\n"))
+    }
+
+    /**
+     * iOS Revision 19 (brief 04 §9, the shot names of iOS `ios-screens/`): the import page's `BIP39 | SLIP-39` tab (80,
+     * 80b with the BIP39 passphrase, 81 empty under SLIP-39, 82 official SLIP-39 vector 1 typed: "20 words · SLIP-39"
+     * with a tick), then that share imported with the passphrase "TREZOR" (fingerprint 828ECAB2), its wallet page with
+     * the grey BIP39 / SLIP-39 / Passphrase ticks (90), its Recovery Phrase page with the SLIP-39 note and no recovery
+     * cards (91, concealed: no word is revealed), its security tips (92) and the Terms of Use 1.2 (93). Android adds 82c,
+     * the SLIP-39 passphrase field focused with the system keyboard up (no Autofill suggestion over it). Light and dark
+     * (`<language>-light` / `<language>-dark`); 90–93 in English only, as on iOS.
+     */
+    @Test
+    fun slip39Import() {
+        val language = Args.locale ?: "en"
+        try {
+            for (dark in listOf(false, true)) {
+                prefix = "$language-" + if (dark) "dark" else "light"
+                Shots.prepare(prefix)
+                soft("slip39 import") { slip39Screens(dark, walletShots = language.startsWith("en")) }
+            }
+        } finally {
+            app.forceStop()
+        }
+        if (problems.isNotEmpty()) fail("The SLIP-39 tour met ${problems.size} problem(s):\n" + problems.joinToString("\n"))
+    }
+
+    private fun slip39Screens(dark: Boolean, walletShots: Boolean) {
+        launch(fixtures = 0, dark = dark)
+        click(ui.tag("welcome.import"))
+        if (ui.waitForExistence(ui.tag("onboarding.next"), 3_000)) {
+            repeat(3) {
+                settle()
+                click(ui.tag("onboarding.next"))
+            }
+        }
+        val input = ui.tag("recovery.input.visible")
+        if (!expect(input, 5_000)) return
+        settle()
+        shot("80-import-bip39-default")
+        val usePassphrase = ui.tag("setup.usePassphrase")
+        if (ui.scrollToExistence(usePassphrase)) soft("passphrase on") { ui.setSwitch(usePassphrase, on = true) }
+        ui.scrollToExistence(ui.tag("Confirm passphrase"))
+        settle()
+        shot("80b-import-bip39-passphrase")
+        // As on iOS, the passphrase stays on: under SLIP-39 its card changes to "Passphrase" (81).
+        repeat(3) { ui.swipeDown() }
+        click(ui.tag("setup.format.slip39"))
+        // The segment's thumb and the status line follow a frame or two after the page text: wait for both.
+        val switched = ui.waitUntil(5_000) {
+            ui.isSelected(ui.tag("setup.format.slip39")) && ui.exists(ui.containing("SLIP-39")) &&
+                ui.label(ui.tag("recovery.status")).contains("SLIP-39")
+        }
+        if (!switched) problems += "$prefix: the SLIP-39 tab did not take over the status line"
+        settle()
+        shot("81-import-slip39-empty")
+        setText(input, SLIP39_PHRASE)
+        click(input)
+        settle()
+        shot("82-import-slip39-share")
+        ui.device.pressBack()
+        if (!walletShots) return
+
+        // The share with its passphrase, as a Trezor hidden wallet.
+        val passphrase = ui.tag("Passphrase")
+        if (ui.scrollToExistence(passphrase)) {
+            click(passphrase)
+            if (!ui.waitUntil(5_000) { passphrase.locate(ui)?.isFocused == true }) problems += "$prefix: the passphrase field did not take the focus"
+            settle()
+            shot("82c-import-slip39-passphrase-focused")
+            setText(passphrase, SLIP39_PASSPHRASE)
+            setText(ui.tag("Confirm passphrase"), SLIP39_PASSPHRASE)
+        }
+        tap(ui.tag("setup.import"))
+        val password = ui.tag("Wallet password")
+        if (!expect(password, 20_000)) return
+        setText(password, FIXTURE_PASSWORD)
+        setText(ui.tag("Confirm password"), FIXTURE_PASSWORD)
+        tap(ui.tag("setup.finish"))
+        if (!expect(ui.tag("setup.done"), 60_000)) return
+        if (!ui.exists(ui.containing(SLIP39_FINGERPRINT))) problems += "$prefix: the imported wallet is not $SLIP39_FINGERPRINT"
+        click(ui.tag("setup.done"))
+        ui.waitForExistence(ui.tagPrefix(SignerApp.CARD_PREFIX), 20_000)
+        click(ui.tagPrefix(SignerApp.CARD_PREFIX))
+        val ticks = ui.tag("detail.backupKind")
+        if (!ui.scrollToExistence(ticks)) problems += "$prefix: no backup ticks on the wallet page"
+        ui.swipeUp()
+        settle()
+        shot("90-wallet-page-backup-kind")
+
+        tap(ui.tag("detail.recoveryPhrase"))
+        val unlock = ui.tag("Wallet password")
+        if (expect(unlock, 5_000)) {
+            setText(unlock, FIXTURE_PASSWORD)
+            tap(ui.tag("vaultManagement.submit"))
+            if (expect(ui.tag("backup.slip39Note"), 30_000)) {
+                if (ui.exists(ui.tag("backup.cards"))) problems += "$prefix: a SLIP-39 share offers recovery cards"
+                settle()
+                shot("91-slip39-phrase-page")
+                tap(ui.tag("backup.tips"))
+                if (ui.waitForExistence(ui.title("Security Tips"), 5_000)) {
+                    settle()
+                    shot("92-slip39-security-tips")
+                    click(ui.tag("tips.done"))
+                } else {
+                    problems += "$prefix: Security Tips did not open"
+                }
+            }
+        }
+        app.forceStop()
+        launch(fixtures = 1, dark = dark)
+        openTab("Settings")
+        val terms = ui.labeled("Terms of Use")
+        if (ui.scrollToExistence(terms)) {
+            click(terms)
+            if (!ui.waitForExistence(ui.containing("Version 1.2"), 5_000)) problems += "$prefix: the Terms of Use are not version 1.2"
+            settle()
+            shot("93-terms-1.2")
+        } else {
+            problems += "$prefix: no Terms of Use row"
+        }
+    }
+
+    /** Shot 74 alone, light and dark (the same helper [solanaContractNotice] ends with). */
+    @Test
+    fun solanaContractDirectory() {
+        val language = Args.locale ?: "en"
+        try {
+            for (dark in listOf(false, true)) {
+                prefix = "$language-" + if (dark) "dark" else "light"
+                solanaContractDirectoryShot(dark)
+            }
+        } finally {
+            app.forceStop()
+        }
+        if (problems.isNotEmpty()) fail("The Solana contract directory met ${problems.size} problem(s):\n" + problems.joinToString("\n"))
+    }
+
+    /** Settings › Networks, Tokens & Contracts › Solana › Contracts: the library's category words in the run's language. */
+    private fun solanaContractDirectoryShot(dark: Boolean) = soft("74-solana-contract-directory") {
+        app.launch(fixtures = 1, dark = dark, allowCapture = true, locale = Args.locale)
+        openTab("Settings")
+        tap(ui.tag("settings.networks"))
+        if (ui.scrollToExistence(ui.tag("network.solana"))) tap(ui.tag("network.solana")) else problems += "No Solana network row"
+        // As the existing directory shots do: a plain click on the segment, then wait for a contract row.
+        val contracts = ui.tag("reference.contracts")
+        if (expect(contracts, 5_000)) {
+            click(contracts)
+            if (!ui.waitForExistence(ui.tag("reference.contract"), 5_000)) problems += "$prefix: the Contracts segment shows no contract"
+        }
+        settle()
+        shot("74-solana-contract-directory")
+    }
+
     /** A fresh launch with one fixture, [request] pasted on the Scan tab; true once its review can be signed. */
-    private fun reviewOf(request: String): Boolean {
-        app.launch(fixtures = 1, allowCapture = true, locale = Args.locale)
+    private fun reviewOf(request: String, dark: Boolean = false): Boolean {
+        app.launch(fixtures = 1, dark = dark, allowCapture = true, locale = Args.locale)
         openTab("Scan")
         click(ui.tag("signing.paste"))
         val payload = ui.tag("signing.payload")
@@ -523,7 +722,7 @@ class ScreenshotTour {
             back()
         }
         tap(ui.labeled("Terms of Use"))
-        ui.waitForExistence(ui.containing("Version 1.1"), 5_000)
+        ui.waitForExistence(ui.containing("Version 1.2"), 5_000)
         settle()
         shot("46b-terms-of-use")
         scrollToContact()

@@ -97,15 +97,26 @@ class NetworkReferenceViewModel @Inject constructor(
     private val queryFlow = MutableStateFlow(query)
     private val showsContracts = MutableStateFlow(savedStateHandle.get<Boolean>(SHOWS_CONTRACTS))
 
+    /**
+     * The category word in the interface language (`ReviewText.category`), set by the screen: the view model has no
+     * catalogue, and a search in the interface language must find a category by its translation (iOS Revision 18).
+     */
+    private val categoryName = MutableStateFlow<(String) -> String> { it }
+
+    fun onCategoryNames(translate: (String) -> String) {
+        categoryName.value = translate
+    }
+
     // The first result (the page opening, a query restored after process death, the page shown again) is immediate;
     // typing is debounced, clearing is immediate (§14.3). Until it arrives the page keeps what it showed: loading at
     // first, the last results when it is collected again, never the unfiltered list under a restored query.
     private val filtered = combine(source.filterNotNull(), queryFlow.map(ReferenceSearch::normalize).distinctUntilChanged()) { s, q -> s to q }
         .withIndex()
         .debounce { (index, value) -> if (index == 0 || value.second.isEmpty()) 0L else SEARCH_DEBOUNCE_MILLIS }
-        .mapLatest { (_, value) ->
-            val (s, q) = value
-            Filtered(q, ReferenceSearch.tokens(s.tokens, q), ReferenceSearch.contracts(s.contracts, q))
+        .combine(categoryName) { indexed, translate -> indexed to translate }
+        .mapLatest { (indexed, translate) ->
+            val (s, q) = indexed.value
+            Filtered(q, ReferenceSearch.tokens(s.tokens, q), ReferenceSearch.contracts(s.contracts, q, translate))
         }
         .flowOn(default)
 

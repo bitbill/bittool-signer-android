@@ -9,12 +9,13 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.bittool.signer.core.crypto.bip39.Bip39Candidates
 import com.bittool.signer.core.crypto.bip39.Bip39Language
-import com.bittool.signer.core.data.SignerState
 import com.bittool.signer.core.crypto.testing.InMemoryDeviceKeyStore
 import com.bittool.signer.core.data.ExistingWalletMatch
+import com.bittool.signer.core.data.SignerState
 import com.bittool.signer.core.data.testing.FakeSignerStore
 import com.bittool.signer.core.data.testing.FakeSignerStore.Call
 import com.bittool.signer.core.model.AppIssue
+import com.bittool.signer.core.model.RecoveryPhraseKind
 import com.bittool.signer.core.model.UiText
 import com.bittool.signer.core.model.VaultMetadata
 import com.bittool.signer.core.model.WalletId
@@ -500,6 +501,170 @@ class WalletSetupViewModelTest {
         model.onRecoveryQrScanned("0000".repeat(11) + "0003")
         assertFalse(model.state.scanning)
         assertEquals(FakeSignerStore.PUBLIC_FIXTURE_12, model.fields.phrase.text.toString())
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Import, SLIP-39 (iOS Revision 19: SLIP39Tests.aSLIP39BackupImportsAsAWallet, the model half)
+
+    @Test
+    fun bip39IsTheDefaultTabAndAShareTypedThereIsNamed() = runTest(dispatcher) {
+        val model = started(SetupIntent.Restore)
+        assertEquals(RecoveryPhraseKind.Bip39, model.state.importFormat)
+        model.type(model.fields.phrase, SLIP39_VECTOR_1)
+        model.startImport()
+        assertEquals(emptyList(), model.state.path)
+        assertEquals(UiText.Ios("These words are a SLIP-39 backup. Choose SLIP-39 above to import it."), model.state.error)
+        assertTrue(store.calls<Call.ExistingWallet>().isEmpty())
+        // Switching the tab clears the error, which named the other one.
+        model.setImportFormat(RecoveryPhraseKind.Slip39)
+        assertNull(model.state.error)
+    }
+
+    @Test
+    fun aBip39PhraseTypedUnderSlip39IsNamed() = runTest(dispatcher) {
+        val model = started(SetupIntent.Restore)
+        model.setImportFormat(RecoveryPhraseKind.Slip39)
+        model.type(model.fields.phrase, FakeSignerStore.PUBLIC_FIXTURE_12)
+        model.startImport()
+        assertEquals(emptyList(), model.state.path)
+        assertEquals(UiText.Ios("These words are a BIP39 recovery phrase. Choose BIP39 above to import it."), model.state.error)
+    }
+
+    @Test
+    fun underSlip39TheShareGoesOnAsItsNormalizedWords() = runTest(dispatcher) {
+        val model = started(SetupIntent.Restore)
+        model.setImportFormat(RecoveryPhraseKind.Slip39)
+        model.type(model.fields.phrase, "  " + SLIP39_VECTOR_1.uppercase().replace(" ", "  \n"))
+        model.setUsePassphrase(true)
+        model.type(model.fields.passphrase, "TREZOR")
+        model.type(model.fields.passphraseConfirmation, "TREZOR")
+        model.startImport()
+        assertEquals(listOf(SetupStep.Password), model.state.path)
+        assertNull(model.importedLanguage, "a SLIP-39 share has no BIP39 language")
+        val check = store.calls<Call.ExistingWallet>().single()
+        assertEquals(SLIP39_VECTOR_1, check.mnemonic)
+        assertEquals("TREZOR", check.passphrase)
+        model.setPasswords()
+        model.createWallet()
+        assertEquals(SLIP39_VECTOR_1, store.calls<Call.CreateWallet>().single().mnemonic)
+        assertEquals("TREZOR", store.calls<Call.CreateWallet>().single().passphrase)
+    }
+
+    @Test
+    fun aSlip39PassphraseIsCheckedBeforeAnythingIsDerived() = runTest(dispatcher) {
+        val model = started(SetupIntent.Restore)
+        model.setImportFormat(RecoveryPhraseKind.Slip39)
+        model.type(model.fields.phrase, SLIP39_VECTOR_1)
+        model.setUsePassphrase(true)
+        model.type(model.fields.passphrase, "café")
+        model.type(model.fields.passphraseConfirmation, "café")
+        model.startImport()
+        assertEquals(emptyList(), model.state.path)
+        assertEquals(UiText.Ios("A SLIP-39 passphrase can use only English letters, digits, spaces and common symbols."), model.state.error)
+        assertTrue(store.calls<Call.ExistingWallet>().isEmpty(), "nothing derived")
+        // Its own wording for a mismatch; BIP39 keeps the old one.
+        model.type(model.fields.passphraseConfirmation, "TREZOR")
+        model.startImport()
+        assertEquals(UiText.Ios("The passphrases must match and cannot be empty."), model.state.error)
+        model.setImportFormat(RecoveryPhraseKind.Bip39)
+        model.startImport()
+        assertEquals(UiText.Ios("The BIP39 passphrases must match and cannot be empty."), model.state.error)
+        // A BIP39 passphrase may be any text.
+        model.type(model.fields.phrase, FakeSignerStore.PUBLIC_FIXTURE_12)
+        model.type(model.fields.passphrase, "café")
+        model.type(model.fields.passphraseConfirmation, "café")
+        model.startImport()
+        assertEquals(listOf(SetupStep.Password), model.state.path)
+    }
+
+    @Test
+    fun eachSlip39ProblemIsShown() = runTest(dispatcher) {
+        val model = started(SetupIntent.Restore)
+        model.setImportFormat(RecoveryPhraseKind.Slip39)
+        fun importing(text: String): UiText? {
+            model.type(model.fields.phrase, text)
+            model.startImport()
+            assertEquals(emptyList(), model.state.path, text.take(20))
+            return model.state.error
+        }
+        assertEquals(UiText.Ios("Not in the SLIP-39 wordlist: %@", listOf("“zzz”, “qqq”, “yyy”")), importing("duckling zzz enlarge qqq yyy www zzz"))
+        val words = SLIP39_VECTOR_1.split(' ')
+        assertEquals(
+            UiText.Ios("A SLIP-39 backup with a single share has 20 or 33 words. These are %lld.", listOf(19L)),
+            importing(words.dropLast(1).joinToString(" ")),
+        )
+        assertEquals(
+            UiText.Ios("These words are not a valid SLIP-39 share. Check each word and their order."),
+            importing(words.toMutableList().also { it[5] = "acid" }.joinToString(" ")),
+        )
+        assertEquals(
+            UiText.Ios("This is one share of a backup that needs several. Backups with more than one share can’t be imported yet."),
+            importing(SLIP39_TWO_OF_THREE),
+        )
+        assertTrue(store.calls<Call.ExistingWallet>().isEmpty())
+    }
+
+    @Test
+    fun aScannedBackupOpensTheTabItBelongsTo() = runTest(dispatcher) {
+        val model = started(SetupIntent.Restore)
+        model.openScanner()
+        model.onRecoveryQrScanned("  " + SLIP39_VECTOR_1.uppercase() + "\n")
+        assertFalse(model.state.scanning)
+        assertEquals(RecoveryPhraseKind.Slip39, model.state.importFormat)
+        assertEquals(SLIP39_VECTOR_1, model.fields.phrase.text.toString(), "its normalized words")
+        model.openScanner()
+        model.onRecoveryQrScanned("0000".repeat(11) + "0003")
+        assertEquals(RecoveryPhraseKind.Bip39, model.state.importFormat, "a SeedQR")
+        model.setImportFormat(RecoveryPhraseKind.Slip39)
+        model.openScanner()
+        model.onRecoveryQrScanned(FakeSignerStore.PUBLIC_FIXTURE_12)
+        assertEquals(RecoveryPhraseKind.Bip39, model.state.importFormat, "BIP39 words")
+        // A share of a backup that needs several is not a recovery phrase on its own.
+        model.openScanner()
+        model.onRecoveryQrScanned(SLIP39_TWO_OF_THREE)
+        assertTrue(model.state.scanning)
+        assertEquals(UiText.Resource(com.bittool.signer.core.l10n.R.string.setup_qr_not_recovery_phrase), model.state.scanError)
+    }
+
+    @Test
+    fun theSlip39StatusAndSuggestionsComeFromTheSlip39List() = runTest(dispatcher) {
+        val model = started(SetupIntent.Restore)
+        model.setImportFormat(RecoveryPhraseKind.Slip39)
+        assertEquals(RecoveryPhraseKind.Slip39, model.state.phrase.format)
+        assertEquals(0, model.state.phrase.wordCount)
+        model.type(model.fields.phrase, "duck")
+        assertEquals(Bip39Candidates.Words(listOf("duckling")), model.state.phrase.candidates)
+        assertTrue(model.state.phrase.unknownWords.isEmpty(), "a word being typed is not unknown yet")
+        model.type(model.fields.phrase, "ac")
+        assertEquals(Bip39Candidates.Words(listOf("academic", "acid", "acne", "acquire", "acrobat")), model.state.phrase.candidates)
+        model.type(model.fields.phrase, "duckling abandon")
+        assertEquals(Bip39Candidates.NoMatch, model.state.phrase.candidates, "a BIP39 word is not on the SLIP-39 list")
+        assertEquals(listOf("abandon"), model.state.phrase.unknownWords)
+        model.type(model.fields.phrase, "duckling ")
+        assertEquals(Bip39Candidates.TypeAWord, model.state.phrase.candidates)
+        model.type(model.fields.phrase, SLIP39_VECTOR_1)
+        assertEquals(20, model.state.phrase.wordCount)
+        assertTrue(model.state.phrase.looksComplete)
+        assertEquals(Bip39Candidates.Hidden, model.state.phrase.candidates)
+        assertNull(model.state.phrase.language)
+        // Back under BIP39, the same words are unknown BIP39 words.
+        model.setImportFormat(RecoveryPhraseKind.Bip39)
+        assertEquals(RecoveryPhraseKind.Bip39, model.state.phrase.format)
+        assertFalse(model.state.phrase.looksComplete)
+        assertTrue(model.state.phrase.unknownWords.isNotEmpty())
+    }
+
+    @Test
+    fun theTabIsKeptWithTheDraftAndCreatingHasNone() = runTest(dispatcher) {
+        val model = started(SetupIntent.Restore)
+        model.setImportFormat(RecoveryPhraseKind.Slip39)
+        model.type(model.fields.phrase, SLIP39_VECTOR_1)
+        model.suspendDraft()
+        assertEquals(RecoveryPhraseKind.Slip39, model.state.importFormat)
+        assertEquals(SLIP39_VECTOR_1, model.fields.phrase.text.toString())
+        val create = started(SetupIntent.Create)
+        create.setImportFormat(RecoveryPhraseKind.Slip39)
+        assertEquals(RecoveryPhraseKind.Bip39, create.state.importFormat, "only importing has the tab")
     }
 
     @Test
@@ -1045,3 +1210,12 @@ class WalletSetupViewModelTest {
         assertNull(model.state.duplicateOf)
     }
 }
+
+/** Official SLIP-39 vector 1 (python-shamir-mnemonic `vectors.json`), a 128-bit single share. Public. */
+private const val SLIP39_VECTOR_1 = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal " +
+    "husband erode duke ajar critical decision keyboard"
+
+/** Official SLIP-39 vector 4, "Basic sharing 2-of-3": one valid share of a backup that needs two. Public. */
+private const val SLIP39_TWO_OF_THREE = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist " +
+    "rescue view short owner flip making coding armed"
+

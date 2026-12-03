@@ -1,6 +1,7 @@
 package com.bittool.signer.core.designsystem.component
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,7 +70,7 @@ object NavIconTags {
  *
  * The navigation icon carries the test tag [navigationTag] (default [NavIcon.testTag]: `nav.back` / `nav.close`), is
  * read as [navigationLabel] (default "Back" / "Close"; the first setup step's cross says "Cancel") and ignores taps
- * while not [navigationEnabled] (busy).
+ * while not [navigationEnabled] (busy). [titleContent], when given, takes the title's place, centred (iOS `.principal`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +85,7 @@ fun SignerTopAppBar(
     navigationTag: String? = navigation.testTag,
     navigationLabel: String? = null,
     navigationEnabled: Boolean = true,
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = SignerTheme.colors
     val typography = SignerTheme.typography
@@ -138,6 +140,17 @@ fun SignerTopAppBar(
                 scrollBehavior = scrollBehavior,
             )
         }
+    } else if (titleContent != null) {
+        // A control in the title's place, centred (iOS `ToolbarItem(placement: .principal)`, e.g. the import page's
+        // BIP39 | SLIP-39 picker); [title] is then not drawn: the page names itself below the bar.
+        CenterAlignedTopAppBar(
+            title = titleContent,
+            modifier = modifier,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            colors = barColors,
+            scrollBehavior = scrollBehavior,
+        )
     } else {
         TopAppBar(
             title = {

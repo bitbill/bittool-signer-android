@@ -1,6 +1,7 @@
 package com.bittool.signer.core.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.bittool.signer.core.common.testing.FakeMonotonicClock
 import com.bittool.signer.core.common.testing.FakeWallClock
 import com.bittool.signer.core.crypto.bip39.Bip39Language
 import com.bittool.signer.core.crypto.vault.VaultError
@@ -90,12 +91,14 @@ class SignerStoreRealCryptoTest {
     /**
      * vault-crypto.md §8 through the store: from the fifth consecutive wrong password the next attempt waits (2 s
      * here), the delay is persisted in the sealed attempts file so a relaunch cannot skip it, a locked attempt is not
-     * counted and never reaches the engine, and a correct password after the delay clears the counter.
+     * counted and never reaches the engine, and a correct password after the delay clears the counter. The delay runs
+     * on the monotonic clock (audit M-02), so both clocks are fakes and the 2 s pass on both.
      */
     @Test
     fun repeatedWrongPasswordsThrottleSigningAcrossARelaunch() {
         val clock = FakeWallClock()
-        DeviceStore.run(clock = clock) {
+        val elapsed = FakeMonotonicClock()
+        DeviceStore.run(clock = clock, elapsed = elapsed) {
             store.reload()
             val wallet = createWallet("Throttled fixture")
             store.prepare(request())
@@ -115,6 +118,7 @@ class SignerStoreRealCryptoTest {
             assertFailsWith<VaultError.TemporarilyLocked> { PASSWORD.asSecret { relaunched.sign(again.id, it) } }
             assertContentEquals(counter, fixture.attemptsBytes(wallet.id), "A locked attempt is not counted.")
             clock.advanceBy(2_000)
+            elapsed.advanceBy(2_000)
             PASSWORD.asSecret { relaunched.sign(again.id, it) }
             assertTrue(relaunched.state.value.hasSignedResponse)
             // The success cleared the counter: one wrong password is an ordinary failure again.

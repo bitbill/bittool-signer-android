@@ -6,6 +6,7 @@ import com.bittool.signer.core.model.Appearance
 import com.bittool.signer.core.model.LegalBlock
 import com.bittool.signer.core.model.LegalDocument
 import com.bittool.signer.core.model.PublicWalletSnapshot
+import com.bittool.signer.core.model.WalletBackupFacts
 import com.bittool.signer.core.model.WalletId
 import com.bittool.signer.core.model.WalletIdentitySignature
 import com.bittool.signer.core.model.WalletPublicMetadata
@@ -58,7 +59,8 @@ interface PublicWalletRepository {
     /**
      * Writes the index with [displayName] (or the name of a valid existing file) and [identity] when given. Rebuilding
      * an index without one drops any stored signature (iOS `save`): a signature must never outlive the keys it was
-     * checked against.
+     * checked against. [backup] is the other way round: without one, the facts of a valid existing file are kept, since
+     * they describe the encrypted wallet, which a rebuilt index does not change (iOS Revision 19).
      */
     suspend fun save(
         metadata: WalletPublicMetadata,
@@ -66,7 +68,15 @@ interface PublicWalletRepository {
         displayName: String?,
         key: PublicDataKey,
         identity: WalletIdentitySignature? = null,
+        backup: WalletBackupFacts? = null,
     )
+
+    /**
+     * Records [backup] for a wallet whose index is already saved and valid (the path a wallet from before 1.3.0 takes
+     * once its password is entered); everything else is left as it is. `VaultError.WalletNotFound` when the file has
+     * no valid index.
+     */
+    suspend fun saveBackup(backup: WalletBackupFacts, walletId: WalletId, key: PublicDataKey)
 
     /**
      * Stores [identity] for a wallet whose index is already saved and valid (the path a wallet from before 1.1.0 takes

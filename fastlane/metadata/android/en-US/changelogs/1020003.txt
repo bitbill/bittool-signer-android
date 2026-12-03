@@ -1,0 +1,1 @@
+Solana transactions now show the contract notice card, some Solana transactions that could not be reviewed now can be, and every prompt in the app is now translated.

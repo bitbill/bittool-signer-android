@@ -20,8 +20,8 @@ internal class EngineBundle private constructor(
     companion object {
         const val ASSET_PATH = "engine/signer.js"
         /** SHA-256 of signer.js (engine/bundle-manifest.json of BitTool Signer 1.0.0). */
-        const val EXPECTED_SHA256 = "f774f1f2b0614e7faec0eeac30ee216bd351ae4f2a326846a057b489a7c01a96"
-        const val EXPECTED_BYTES = 1_203_208
+        const val EXPECTED_SHA256 = "d484d99dc0dffdf76dfd543a51cb21b2395d60b2dc4d4aaacd08098f94e29e37"
+        const val EXPECTED_BYTES = 1_203_860
 
         /**
          * Captures and removes the native entropy function before the bundle runs, then installs a frozen

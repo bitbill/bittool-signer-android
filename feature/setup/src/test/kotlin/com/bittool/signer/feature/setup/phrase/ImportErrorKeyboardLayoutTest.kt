@@ -107,6 +107,8 @@ class ImportErrorKeyboardLayoutTest {
     fun atFontScale2AnErrorLeavesTheStatusLineAndTheEditorAboveTheKeyboard() {
         val whole = importWithAnError(Look.FontScale2)
         val topBarBottom = bounds("setup.cancel").bottom
+        // 1.3.0: the BIP39 | SLIP-39 tab in the bar keeps one line, so the bar keeps its 64 dp.
+        assertTrue(bounds("setup.format").height <= with(compose.density) { 64.dp.toPx() }, "the tab fits the bar (${bounds("setup.format")})")
         // The bar starts 8 dp above the callout (its first element), whose text is inset by 14 dp.
         val barTop = bounds(ERROR).top - with(compose.density) { (8 + 14).dp.toPx() }
         assertTrue(bounds(ERROR).bottom <= bounds(Bip39KeyboardTags.KEYBOARD).top + 1f, "the error stays above the keyboard")

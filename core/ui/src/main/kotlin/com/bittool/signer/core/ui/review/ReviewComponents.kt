@@ -422,7 +422,9 @@ fun ContractNotice(contract: ReviewContract, modifier: Modifier = Modifier, comp
     val kind = contract.noticeKind
     val color = kind.color(colors)
     val title = stringResource(kind.title(contract.role))
-    val detail = contract.noticeDetail
+    // The library's category in the interface language; names stay as listed (iOS Revision 18).
+    val reviewText = rememberReviewText()
+    val detail = contract.noticeDetail(reviewText::category)
     if (compact) {
         Column(
             modifier = modifier
@@ -477,7 +479,8 @@ private fun EveryChainNote(align: TextAlign) {
     )
 }
 
-private fun ContractNoticeKind.color(colors: SignerColors): Color = when (this) {
+/** The notice's colour: a library hit amber (never green), a token accent, an unlisted spender danger, else neutral. */
+internal fun ContractNoticeKind.color(colors: SignerColors): Color = when (this) {
     ContractNoticeKind.Known -> colors.warning
     ContractNoticeKind.Token -> colors.accent
     ContractNoticeKind.UnlistedSpender -> colors.danger
@@ -609,8 +612,9 @@ private fun DetailRow(field: ReviewField, reviewText: ReviewText) {
             }
             ReviewPresentation.DetailRowStyle.Text -> SelectionContainer {
                 val technical = ReviewPresentation.looksTechnical(field.value)
+                // Values are data; only the category ending a known-contract line is translated (iOS Revision 18).
                 Text(
-                    text = field.value,
+                    text = reviewText.detailValue(field.label, field.value),
                     style = if (technical) typography.footnote.monospaced().ltr() else typography.subheadline.contentDirection(),
                     color = colors.label,
                 )

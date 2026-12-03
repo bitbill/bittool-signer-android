@@ -70,7 +70,8 @@ import com.bittool.signer.core.l10n.R as L10n
  * again by [session] on pause, background, capture and screenshots, when the display leaves or is covered ([active]),
  * and when [words] or [passphrase] change. Hiding removes them in the same frame (no fade-out over real words).
  *
- * [passphrase] (the saved-wallet page only) is shown under the words with "BIP39 passphrase · back up separately".
+ * [passphrase] (the saved-wallet page only) is shown under the words with "BIP39 passphrase · back up separately", or,
+ * for a SLIP-39 share ([isSlip39], iOS Revision 19), "Passphrase · back up separately": its passphrase is not BIP39's.
  */
 @Composable
 internal fun ProtectedRecoveryPhrase(
@@ -79,6 +80,7 @@ internal fun ProtectedRecoveryPhrase(
     active: Boolean,
     modifier: Modifier = Modifier,
     passphrase: String = "",
+    isSlip39: Boolean = false,
     onReveal: () -> Unit = {},
 ) {
     RecoveryPrivacyEffect(session, active, onReveal)
@@ -107,7 +109,7 @@ internal fun ProtectedRecoveryPhrase(
         label = "protectedPhrase",
     ) { shown ->
         if (shown) {
-            RevealedPhrase(words, passphrase, onHide = session::hide)
+            RevealedPhrase(words, passphrase, isSlip39, onHide = session::hide)
         } else {
             ConcealedPhrase(count = words.size, onReveal = { session.reveal() })
         }
@@ -117,7 +119,7 @@ internal fun ProtectedRecoveryPhrase(
 private class ShownMaterial(var words: RecoveryWords, var passphrase: String)
 
 @Composable
-private fun RevealedPhrase(words: RecoveryWords, passphrase: String, onHide: () -> Unit) {
+private fun RevealedPhrase(words: RecoveryWords, passphrase: String, isSlip39: Boolean, onHide: () -> Unit) {
     val colors = SignerTheme.colors
     val typography = SignerTheme.typography
     // Only accessibility tools (TalkBack, Switch Access) may read revealed words (gaps G5.1); below API 34, no untrusted
@@ -139,7 +141,11 @@ private fun RevealedPhrase(words: RecoveryWords, passphrase: String, onHide: () 
                         tint = colors.secondaryLabel,
                         modifier = Modifier.padding(top = ((firstLine - glyph) / 2).coerceAtLeast(0.dp)).size(glyph),
                     )
-                    Text(stringResource(L10n.string.bip39_passphrase_back_up_separately), style = label, color = colors.secondaryLabel)
+                    Text(
+                        stringResource(if (isSlip39) L10n.string.passphrase_back_up_separately else L10n.string.bip39_passphrase_back_up_separately),
+                        style = label,
+                        color = colors.secondaryLabel,
+                    )
                 }
                 Text(
                     text = passphrase,

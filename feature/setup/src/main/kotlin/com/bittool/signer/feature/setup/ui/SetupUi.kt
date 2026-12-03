@@ -174,9 +174,11 @@ internal fun SetupTopBar(
     navigationEnabled: Boolean = true,
     scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    titleContent: (@Composable () -> Unit)? = null,
 ) {
     SignerTopAppBar(
         title = title,
+        titleContent = titleContent,
         navigation = when (navigation) {
             SetupNavigation.None -> NavIcon.None
             SetupNavigation.Cancel -> NavIcon.Close

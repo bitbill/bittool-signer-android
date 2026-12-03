@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -33,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -49,6 +51,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -64,6 +67,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -93,6 +97,7 @@ import com.bittool.signer.core.designsystem.window.appExposesTestTags
 import com.bittool.signer.core.designsystem.window.rememberClearFocus
 import com.bittool.signer.core.designsystem.window.rememberWindowGateReleased
 import com.bittool.signer.core.designsystem.window.windowTestTags
+import com.bittool.signer.core.model.RecoveryPhraseKind
 import com.bittool.signer.core.model.UiText
 import com.bittool.signer.core.model.scanning.QrScanPurpose
 import com.bittool.signer.core.model.util.Graphemes
@@ -229,6 +234,7 @@ internal fun ImportWalletStep(state: WalletSetupUiState, model: WalletSetupViewM
     // Either keyboard: above the system one the bar also holds the suggestion row, so the error needs it even more.
     val shortenError = (inAppKeyboardShown || suggestions) && (shortWindow || accessibilityText)
     val canContinue by remember { derivedStateOf { !fields.phraseIsBlank() } }
+    val slip39 = state.importFormat == RecoveryPhraseKind.Slip39
 
     LaunchedEffect(keyboard) {
         if (!refocus) return@LaunchedEffect
@@ -278,12 +284,17 @@ internal fun ImportWalletStep(state: WalletSetupUiState, model: WalletSetupViewM
                         Icon(SignerIcons.QrCodeScanner, contentDescription = stringResource(L10n.string.scan_recovery_qr))
                     }
                 },
+                titleContent = { BackupFormatPicker(state.importFormat, model::setImportFormat, enabled = !state.busy) },
             )
         },
         step = 1,
         total = 2,
         title = stringResource(L10n.string.import_a_wallet),
-        message = stringResource(L10n.string.enter_the_12_15_18_21_or_24_words_of_an_existing_bip39),
+        message = if (slip39) {
+            stringResource(L10n.string.enter_the_20_or_33_words_of_a_slip_39_backup_with_a)
+        } else {
+            stringResource(L10n.string.enter_the_12_15_18_21_or_24_words_of_an_existing_bip39)
+        },
         footerBottomPadding = if (suggestions) 0.dp else 8.dp,
         footerVisible = !continueAside || state.error != null,
         keyboardVisible = inAppKeyboardShown,
@@ -341,7 +352,7 @@ internal fun ImportWalletStep(state: WalletSetupUiState, model: WalletSetupViewM
             )
         }
         WalletNameField(fields.name, imeAction = ImeAction.Default)
-        PassphraseOptions(state.usePassphrase, model)
+        PassphraseOptions(state.usePassphrase, model, slip39 = slip39)
     }
     if (confirmSwitch) SwitchToSystemKeyboardDialog(onKeep = { confirmSwitch = false }, onSwitch = switchToSystemKeyboard)
     if (state.scanning) RecoveryScannerDialog(state.scanError, model)
@@ -349,6 +360,36 @@ internal fun ImportWalletStep(state: WalletSetupUiState, model: WalletSetupViewM
         BackupLanguageDialog(state.languageChoices, onChoose = model::acceptImport, onDismiss = model::dismissLanguageChoices)
     }
 }
+
+/**
+ * The import page's `BIP39 | SLIP-39` tab, in the bar's title place (iOS Revision 19, `Picker("Backup type")` at
+ * `.principal`, 200 pt wide). The two names are technical terms, never translated; the group is read as "Backup type".
+ * BIP39 first: it is what most wallets write down; SLIP-39 is mostly Trezor's.
+ *
+ * Its labels stop growing at [FORMAT_PICKER_MAX_FONT_SCALE] (a control in an iOS bar does not follow Dynamic Type at
+ * all): larger, "SLIP-39" wrapped in its 100 dp half and the bar grew from 64 to 88 dp, which at font scale 2 pushed
+ * the end of the phrase editor under the error above the keyboard. The page's own text, which also names the chosen
+ * type (the description and "20 or 33 words · SLIP-39"), keeps every size.
+ */
+@Composable
+private fun BackupFormatPicker(format: RecoveryPhraseKind, onSelect: (RecoveryPhraseKind) -> Unit, enabled: Boolean) {
+    val label = stringResource(L10n.string.backup_type)
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, FORMAT_PICKER_MAX_FONT_SCALE))) {
+        SegmentedControl(
+            options = FORMAT_NAMES,
+            selectedIndex = if (format == RecoveryPhraseKind.Slip39) 1 else 0,
+            onSelect = { onSelect(if (it == 1) RecoveryPhraseKind.Slip39 else RecoveryPhraseKind.Bip39) },
+            enabled = enabled,
+            testTags = listOf("setup.format.bip39", "setup.format.slip39"),
+            modifier = Modifier.width(FORMAT_PICKER_WIDTH).semantics { contentDescription = label }.testTag("setup.format"),
+        )
+    }
+}
+
+private val FORMAT_NAMES = listOf("BIP39", "SLIP-39")
+private val FORMAT_PICKER_WIDTH = 200.dp
+private const val FORMAT_PICKER_MAX_FONT_SCALE = 1.3f
 
 /**
  * Below this window height (phones in landscape) "Continue" steps aside while the in-app keyboard is up; an error does
@@ -377,14 +418,18 @@ private suspend fun FocusRequester.requestFocusWhenAttached() {
  * The BIP39 passphrase option (iOS `PassphraseOptions`, `WalletSetupFlow.swift:245-277`; setup-backup §6.1.1): a switch
  * card; when on, both passphrase fields (revealable, so a typo can be read back) and the warning. Switching it off
  * hides the fields but keeps their text.
+ *
+ * Importing under the SLIP-39 tab ([slip39], iOS Revision 19) it is "Passphrase", what Trezor calls a hidden wallet,
+ * printable ASCII only, and its first field is [PasswordKind.Slip39Passphrase]; creating and BIP39 imports are as
+ * before.
  */
 @Composable
-internal fun PassphraseOptions(usePassphrase: Boolean, model: WalletSetupViewModel) {
+internal fun PassphraseOptions(usePassphrase: Boolean, model: WalletSetupViewModel, slip39: Boolean = false) {
     val fields = model.fields
     SignerCard(padding = PaddingValues(0.dp)) {
         SwitchRow(
-            title = stringResource(L10n.string.bip39_passphrase),
-            subtitle = stringResource(L10n.string.advanced_adds_a_25th_word),
+            title = stringResource(if (slip39) L10n.string.passphrase else L10n.string.bip39_passphrase),
+            subtitle = stringResource(if (slip39) L10n.string.advanced_opens_a_trezor_hidden_wallet_english_letters else L10n.string.advanced_adds_a_25th_word),
             icon = null,
             checked = usePassphrase,
             onCheckedChange = model::setUsePassphrase,
@@ -400,7 +445,7 @@ internal fun PassphraseOptions(usePassphrase: Boolean, model: WalletSetupViewMod
                     // A revealed passphrase is plain text: its menu, like the phrase editor's, sends nothing anywhere.
                     first = {
                         PasswordField(
-                            PasswordKind.Passphrase, fields.passphrase,
+                            if (slip39) PasswordKind.Slip39Passphrase else PasswordKind.Passphrase, fields.passphrase,
                             isNew = true, revealable = true, imeAction = ImeAction.Next, containerColor = Color.Transparent,
                         )
                     },

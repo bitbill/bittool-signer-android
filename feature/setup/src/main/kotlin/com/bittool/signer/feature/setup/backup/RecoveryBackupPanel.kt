@@ -23,11 +23,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.bittool.signer.core.crypto.slip39.of
+import com.bittool.signer.core.designsystem.component.Callout
 import com.bittool.signer.core.designsystem.component.SegmentedControl
+import com.bittool.signer.core.designsystem.component.Tone
 import com.bittool.signer.core.designsystem.icon.SignerIcons
 import com.bittool.signer.core.designsystem.security.ScreenReaderWarning
 import com.bittool.signer.core.designsystem.security.rememberScreenReaders
 import com.bittool.signer.core.designsystem.theme.SignerMotion
+import com.bittool.signer.core.model.RecoveryPhraseKind
 import com.bittool.signer.feature.setup.flow.RecoveryWords
 import com.bittool.signer.feature.setup.ui.LinkButton
 import com.bittool.signer.core.l10n.R as L10n
@@ -51,6 +55,11 @@ internal enum class BackupFormat { Words, Qr }
  * @param hasPassphrase the wallet has a BIP39 passphrase, which neither the QR code nor the cards contain.
  * @param showsTipsLink setup shows the tips button in its bottom bar instead.
  * @param onReveal the words were shown, in the grid or on the cards.
+ *
+ * A SLIP-39 share (iOS Revision 19, told from the words: [RecoveryPhraseKind.of]) gets a note under the format picker on
+ * both tabs (`backup.slip39Note`: only a wallet that supports SLIP-39 restores it), no recovery cards (their 2-of-3
+ * split and entropy warning are written for BIP39), "Passphrase" rather than "BIP39 passphrase" in the passphrase
+ * labels, and the SLIP-39 security tips. A new wallet is always BIP39.
  */
 @Composable
 fun RecoveryBackupPanel(
@@ -69,6 +78,7 @@ fun RecoveryBackupPanel(
     var showingTips by remember { mutableStateOf(false) }
     val covered = isCovered || showingCards || showingTips
     val formatLabel = stringResource(L10n.string.backup_format)
+    val isSlip39 = remember(words) { RecoveryPhraseKind.of(words.joined()) == RecoveryPhraseKind.Slip39 }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Below API 34, before the words or the QR code are revealed: an untrusted accessibility app is on (audit M-03).
@@ -79,6 +89,14 @@ fun RecoveryBackupPanel(
             onSelect = { format = BackupFormat.entries[it] },
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = formatLabel }.testTag("backup.format"),
         )
+        if (isSlip39) {
+            Callout(
+                text = stringResource(L10n.string.this_is_a_slip_39_backup_with_a_single_share_as_a),
+                title = stringResource(L10n.string.slip_39_backup),
+                tone = Tone.Info,
+                modifier = Modifier.testTag("backup.slip39Note"),
+            )
+        }
         AnimatedContent(
             targetState = format,
             transitionSpec = {
@@ -96,18 +114,25 @@ fun RecoveryBackupPanel(
                         session = wordsSession,
                         active = !covered,
                         passphrase = displayedPassphrase,
+                        isSlip39 = isSlip39,
                         onReveal = onReveal,
                     )
-                    RecoveryCardsButton(onClick = { showingCards = true }, modifier = Modifier.align(Alignment.End))
+                    if (!isSlip39) RecoveryCardsButton(onClick = { showingCards = true }, modifier = Modifier.align(Alignment.End))
                 }
-                BackupFormat.Qr -> RecoveryQrSection(words = words, hasPassphrase = hasPassphrase, session = qrSession, active = !covered)
+                BackupFormat.Qr -> RecoveryQrSection(
+                    words = words,
+                    hasPassphrase = hasPassphrase,
+                    session = qrSession,
+                    active = !covered,
+                    isSlip39 = isSlip39,
+                )
             }
         }
         if (showsTipsLink) {
             SecurityTipsButton(onClick = { showingTips = true }, modifier = Modifier.padding(top = 4.dp))
         }
     }
-    if (showingTips) SecurityTipsSheet(onDismiss = { showingTips = false })
+    if (showingTips) SecurityTipsSheet(onDismiss = { showingTips = false }, isSlip39 = isSlip39)
     if (showingCards) {
         RecoveryCardsSheet(words = words, hasPassphrase = hasPassphrase, onReveal = onReveal, onDismiss = { showingCards = false })
     }

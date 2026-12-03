@@ -84,6 +84,25 @@ class ReviewText(private val lookup: EngineTextLookup) {
         return if (lowercaseWords || notANumber) phrase(english) else english
     }
 
+    /**
+     * A library category ("dex", "bridge", …) in the interface language; anything else as given, so a category the
+     * contract library adds later shows in English until it is catalogued (iOS `ReviewText.category`, Revision 18).
+     */
+    fun category(english: String): String =
+        if (english in CONTRACT_CATEGORIES) translationOf(english) ?: english else english
+
+    /**
+     * A Details value as drawn. Values are data and stay as the engine wrote them, except the category that ends a
+     * known-contract line: "Raydium AMM v4 — Raydium · dex" keeps its names (proper nouns) and translates "dex"
+     * (iOS `ReviewText.detailValue`). The label may be numbered ("Instruction 1 · Program (known)").
+     */
+    fun detailValue(label: String, value: String): String {
+        if (KNOWN_CONTRACT_LABELS.none { label == it || label.endsWith(" \u00b7 $it") }) return value
+        val dot = value.lastIndexOf(" \u00b7 ")
+        if (dot < 0) return value
+        return value.substring(0, dot) + " \u00b7 " + category(value.substring(dot + 3))
+    }
+
     /** An amount as the card draws it: the number as the engine wrote it and the word beside it, both through [unit]. */
     fun amountLine(amount: String, symbol: String?): String = listOfNotNull(unit(amount), symbol?.let(::unit)).joinToString(" ")
 
@@ -242,6 +261,14 @@ class ReviewText(private val lookup: EngineTextLookup) {
 
     companion object {
         private val PREFIXES = listOf("Method ", "Safe: ", "Batch: ", "New ")
+
+        /** The categories of the contract library, each a catalogue key (iOS `ReviewText.contractCategories`). */
+        val CONTRACT_CATEGORIES: Set<String> = setOf(
+            "aggregator", "bridge", "dex", "infra", "lending", "nft", "other", "perp", "staking", "token", "wallet",
+        )
+
+        /** Details labels whose value is "name — protocol · category" (Solana, TRON, EVM spenders). */
+        private val KNOWN_CONTRACT_LABELS = listOf("Program (known)", "Contract (known)", "Spender (known contract)")
 
         /**
          * Whether a headline is the requester's own text rather than the engine's: the words of a message, or the type

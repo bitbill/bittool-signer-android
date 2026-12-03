@@ -58,7 +58,7 @@ class ReviewWarningTest {
     fun everyRegisteredTemplateMatchesItsOwnSentence() {
         // Each template is both the translation key and the pattern, so a template that cannot match its own text
         // would silently never fire.
-        assertEquals(96, ReviewText.TEMPLATES.size, "the iOS table (ReviewTextTemplates.swift), entry for entry")
+        assertEquals(100, ReviewText.TEMPLATES.size, "the iOS table (ReviewTextTemplates.swift), entry for entry")
         for (template in ReviewText.TEMPLATES) {
             val filled = template.english.replace("%@", "VALUE")
             val values = assertNotNull(template.match(filled), "no self-match: ${template.english.take(60)}")

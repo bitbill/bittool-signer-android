@@ -9,12 +9,22 @@ overrides `:core:data`'s iOS-identical default at merge time:
 
 | Flavor | Files | Distribution clause |
 |---|---|---|
-| `apk` (bittool.com/signer) | `app/src/apk/assets/legal/` | Terms §15 "Direct download" (obtain only from bittool.com/signer, verify the APK with `apksigner verify --print-certs`, compare with the published fingerprint and the in-app "Signing certificate"); Privacy §10 "Direct download" |
-| `play` (Google Play) | `app/src/play/assets/legal/` | Terms §15 "Google Play"; Privacy §10 "Google Play" |
+| `apk` (bittool.com/signer) | `app/src/apk/assets/legal/` | Terms §18 "Direct download" (obtain only from bittool.com/signer, verify the APK with `apksigner verify --print-certs`, compare with the published fingerprint and the in-app "Signing certificate"); Privacy §10 "Direct download" |
+| `play` (Google Play) | `app/src/play/assets/legal/` | Terms §18 "Google Play"; Privacy §10 "Google Play" |
 
 Everything else is identical between the flavors (`LegalTextsTest` fails on any other difference).
 
-## What changed from the iOS texts (activity-settings.md §10)
+## Terms of Use 1.2 (iOS Revision 19, 2026-12-01)
+
+The Terms are version 1.2 (19 sections, effective 1 December 2026), copied byte for byte from brief 04's `legal/`
+files: `TERMS_OF_USE.apk.txt` (SHA-256 `ffe0f6c3…66a6`), `TERMS_OF_USE.play.txt` (`38358369…dddf`) and, for
+`:core:data`, `TERMS_OF_USE.core.txt` (`3e9d025d…7e01`, identical to iOS 1.2). iOS 1.2 removed "Apple's standard EULA
+prevails" and added who may use the app, signatures as your authorisation, reviews and warnings as guidance only, the
+BitTool parties, the USD 100 cap, no false reports, help with incidents, the class-action waiver and one-year limit,
+force majeure, English prevailing, and the SLIP-39 wording. The Android copies keep the 1.1 platform wording listed
+below; the distribution clause is now §18 and points to the contact details in §19. Not reviewed by a lawyer.
+
+## What changed from the iOS texts (activity-settings.md §10; section numbers of Terms 1.1)
 
 Terms of Use:
 - §1 "the BitTool Signer app for Android".
@@ -44,10 +54,10 @@ Privacy Policy:
 
 ## Open points for the legal owner
 
-1. The effective date and version line (kept "Version 1.1 · Effective 16 October 2026" from iOS; the UI tests look for
-   "Version 1.1").
+1. The effective date and version line: Terms "Version 1.2 · Effective 1 December 2026", Privacy "Version 1.1 · Effective
+   16 October 2026", both as on iOS (the UI tests look for them).
 2. Privacy §10 (apk): whether the website download needs its own notice (server logs of bittool.com are outside the
    app and outside this policy).
-3. Terms §15 (play): whether Google Play requires any further clause for a self-custody crypto app (re-read the
+3. Terms §18 (play): whether Google Play requires any further clause for a self-custody crypto app (re-read the
    "Cryptocurrency exchanges and software wallets" policy before each release, ownbit-build-release.md §7.2 step 11).
 4. The only URL either text may contain is `https://bittool.com/signer` (the app opens no browser; tested).

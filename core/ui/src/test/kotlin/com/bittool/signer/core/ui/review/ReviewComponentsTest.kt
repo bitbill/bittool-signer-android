@@ -6,15 +6,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.bittool.signer.core.designsystem.component.Callout
+import com.bittool.signer.core.designsystem.theme.SignerColors
 import com.bittool.signer.core.model.LegalBlock
+import com.bittool.signer.core.model.json.parseJsonObject
+import com.bittool.signer.core.model.review.ContractNoticeKind
+import com.bittool.signer.core.model.review.TransactionReview
 import com.bittool.signer.core.ui.legal.LegalDocumentView
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -79,6 +85,43 @@ class ReviewComponentsTest {
         compose.onNodeWithText("Partially decoded").assertExists()
         // The fee ceiling never rounds below what the request allows (ReviewText.shortDecimal).
         compose.onNodeWithText("Network fee up to 0.00021491 ETH").assertExists()
+    }
+
+    /**
+     * iOS Revision 18: Solana reviews carry a contract notice too. A listed program is amber (warning: 0xFFFF9500 light,
+     * 0xFFFF9F0A dark), an unlisted one neutral grey (secondaryLabel), and a plain transfer has no notice.
+     */
+    @Test
+    fun solanaProgramsGetTheirOwnNoticeInTheSameColours() {
+        assertEquals(Color(0xFFFF9500), ContractNoticeKind.Known.color(SignerColors.Light))
+        assertEquals(Color(0xFFFF9F0A), ContractNoticeKind.Known.color(SignerColors.Dark))
+        assertEquals(SignerColors.Light.secondaryLabel, ContractNoticeKind.Unlisted.color(SignerColors.Light))
+        assertEquals(SignerColors.Dark.secondaryLabel, ContractNoticeKind.Unlisted.color(SignerColors.Dark))
+        val jupiter = ReviewContract(
+            "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4", ReviewContract.Role.Contract, known = true,
+            name = "Jupiter Aggregator v6 (swap program)", project = "Jupiter", category = "aggregator",
+        )
+        val unlisted = ReviewContract("8wFDhZ6pq1fUzu6DQTmB7ZVg8kp4Q6mZ6pYqYQkXbGAH", ReviewContract.Role.Contract, known = false)
+        assertEquals(ContractNoticeKind.Known, jupiter.noticeKind)
+        assertEquals(ContractNoticeKind.Unlisted, unlisted.noticeKind)
+        content {
+            ContractNotice(jupiter)
+            ContractNotice(unlisted)
+        }
+        compose.onNode(hasTestTag(CONTRACT_NOTICE_TAG) and hasText("Jupiter Aggregator v6 (swap program) — Jupiter · aggregator")).assertExists()
+        compose.onNodeWithText("Contract is not in the known list", substring = true).assertExists()
+        assertEquals(2, compose.onAllNodesWithTag(CONTRACT_NOTICE_TAG).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun aSolanaTransferHasNoContractNotice() {
+        val transfer = TransactionReview.parse(parseJsonObject(
+            """{"chain":"solana","title":"Sign Solana transaction","summary":"0.001 SOL","fields":[],"warnings":[],"requestHash":"ab",""" +
+                """"riskLevel":"warning","decodeStatus":"fullyDecoded","display":{"action":"Transfer SOL","amount":"0.001","symbol":"SOL",""" +
+                """"counterpartyLabel":"To","counterparty":"HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"}}""",
+        )!!)
+        content { ReviewSummaryCard(transfer, rememberReviewText()) }
+        compose.onAllNodesWithTag(CONTRACT_NOTICE_TAG).assertCountEquals(0)
     }
 
     @Test
