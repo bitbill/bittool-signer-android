@@ -64,7 +64,9 @@ class BitToolSignerUiTests : SignerTestCase() {
             ui.click(ui.tag("onboarding.next"))
         }
         assertStep(1, 2)
-        assertExists(ui.title("Import Wallet"), "The Import choice must survive the introduction.")
+        // 1.3.0 (iOS Revision 19): the bar holds the BIP39 | SLIP-39 tab, not the title iOS keeps behind its picker; the
+        // page's heading names the step.
+        assertExists(ui.title("Import a Wallet"), "The Import choice must survive the introduction.")
 
         val input = ui.tag("recovery.input.visible")
         ui.setText(input, "abandon abandon abandon")
