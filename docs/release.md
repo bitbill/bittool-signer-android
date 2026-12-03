@@ -456,6 +456,8 @@ The share's master secret is the wallet's BIP32 seed, exactly as a Trezor derive
 The wallet page shows grey BIP39 / SLIP-39 / Passphrase ticks, recorded beside the public keys under the same HMAC (whether
 a passphrase exists, never the passphrase); a wallet from an earlier version gets them once its password is entered.
 The Terms of Use are version 1.2 (19 sections, effective 1 December 2026); the Privacy Policy is unchanged (1.1).
+An import error can quote typed words ("Not in the SLIP-39 wordlist: …"); it is kept from accessibility services the
+way the phrase editor is (2026-12-03 audit L-1).
 Release notes: `docs/Release-Notes-1.3.0.md`, `fastlane/metadata/android/en-US/changelogs/1030004.txt`.
 
 **1.2.0 (1020003, built but never released; its changes ship in 1.3.0):** Solana transactions now show the contract notice card, some Solana transactions that could not be reviewed now can be, and every prompt in the app is now translated.

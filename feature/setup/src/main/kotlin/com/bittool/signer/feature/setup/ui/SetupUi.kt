@@ -94,6 +94,9 @@ import com.bittool.signer.core.designsystem.haptics.HapticKind
 import com.bittool.signer.core.designsystem.icon.SignerIcons
 import com.bittool.signer.core.designsystem.modifier.keepInViewAboveBar
 import com.bittool.signer.core.designsystem.modifier.readableWidth
+import com.bittool.signer.core.designsystem.security.AccessibilitySensitive
+import com.bittool.signer.core.designsystem.security.hiddenFromScreenReaders
+import com.bittool.signer.core.designsystem.security.rememberScreenReaders
 import com.bittool.signer.core.designsystem.theme.SignerMetrics
 import com.bittool.signer.core.designsystem.theme.SignerMotion
 import com.bittool.signer.core.designsystem.theme.SignerShapes
@@ -460,20 +463,33 @@ internal fun BodyText(
  * without the limit it is drawn whole again. It is the same callout (tone at 12 %, radius 16, padding 14, the
  * first-line glyph, subheadline in the message's own direction), drawn here because the design system's has no line
  * limit.
+ *
+ * With [quotesInput] (the import step) the message can quote what was typed: "Not in the SLIP-39 wordlist: “…”",
+ * "Invalid recovery phrase: “…” is not in the BIP39 word list.", and under the SLIP-39 tab those can be correct words
+ * of a mistyped BIP39 phrase. It is then a secret like the editor it reports on (2026-12-03 audit L-1): while it shows,
+ * the window is accessibility-sensitive (API 34+, also once the editor is emptied), and below API 34 it leaves the
+ * accessibility tree while an untrusted service is on and no screen reader is ([hiddenFromScreenReaders]). With a
+ * screen reader on it is read as before.
  */
 @Composable
-internal fun ErrorCallout(error: UiText?, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+internal fun ErrorCallout(error: UiText?, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, quotesInput: Boolean = false) {
     if (error == null) return
+    val tagged = if (quotesInput) {
+        AccessibilitySensitive(active = true)
+        // Outside the callout's own merged semantics, so it clears them; the tag stays for tests.
+        modifier.testTag(ERROR_TAG).hiddenFromScreenReaders(rememberScreenReaders().hideSecrets)
+    } else {
+        modifier.testTag(ERROR_TAG)
+    }
     if (maxLines == Int.MAX_VALUE) {
-        Callout(text = error, modifier = modifier.testTag(ERROR_TAG), tone = Tone.Danger)
+        Callout(text = error, modifier = tagged, tone = Tone.Danger)
         return
     }
     val colors = SignerTheme.colors
     val style = SignerTheme.typography.subheadline.contentDirection()
     val color = colors.toneColor(Tone.Danger)
     Row(
-        modifier = modifier
-            .testTag(ERROR_TAG)
+        modifier = tagged
             .fillMaxWidth()
             .background(color.copy(alpha = 0.12f), SignerShapes.callout)
             .padding(14.dp)

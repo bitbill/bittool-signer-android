@@ -828,7 +828,8 @@ chevrons, LTR for addresses and hex). Test tags = the iOS `accessibilityIdentifi
   `settings.appLock`, `recovery.reveal`, `cards.reveal`, `backup.qr.reveal`, the "Clear Activity" confirmation, `appLock.unlock`,
   `appLock.continueWithoutAppLock` (QA L2).
 - `AccessibilitySensitive(active = revealed)` on: revealed word grids, revealed cards, revealed recovery QR, the
-  verification board, the non-empty phrase editor, a visible passphrase, the authorize sheet.
+  verification board, the non-empty phrase editor, the import step's error (it can quote typed words; 2026-12-03 audit
+  L-1), a visible passphrase, the authorize sheet.
 
 ### 4.9 Tests
 - Pure logic in `:core:model` (`:core:model:test`). Android-typed logic: Robolectric (`testDebugUnitTest`, SDK 36,

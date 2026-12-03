@@ -585,8 +585,9 @@ phrase editor's text, a revealed passphrase and the verification chips are all r
      sheet, the backup check and the import step show "An app can read your screen", naming the apps.
    - **Hiding (A).** While an untrusted service is on and touch exploration is off (no screen reader needs the
      words), these leave the accessibility tree: revealed words and the passphrase under them, card cells, placed
-     words and chips of the backup check, the phrase editor's text and status line, completion chips, and a shown
-     passphrase (it reports bullets). The language-choice buttons are read by language only. Pointer input is
+     words and chips of the backup check, the phrase editor's text and status line, the import step's error (since
+     1.3.0's 2026-12-03 audit L-1: it can quote typed words, and under the SLIP-39 tab those can be correct words of a
+     mistyped BIP39 phrase), completion chips, and a shown passphrase (it reports bullets). The language-choice buttons are read by language only. Pointer input is
      unchanged. With a screen reader on, the words stay readable and the warning is the protection.
    - Nothing that leaves the accessibility tree may stay in node metadata either: completion chips are tagged by
      position (`suggestion.<index>`), never by word, because Compose publishes test tags to every service as the

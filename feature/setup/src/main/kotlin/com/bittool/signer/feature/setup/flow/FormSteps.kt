@@ -311,8 +311,9 @@ internal fun ImportWalletStep(state: WalletSetupUiState, model: WalletSetupViewM
         },
         footer = {
             // Shortened while the keyboard is up where the page would otherwise lose the status line and the editor
-            // (QA activity-keyboard-03); whole again with Done, and always whole for TalkBack.
-            ErrorCallout(state.error, maxLines = if (shortenError) SHORTENED_ERROR_LINES else Int.MAX_VALUE)
+            // (QA activity-keyboard-03); whole again with Done, and always whole for TalkBack. It can quote typed words:
+            // guarded like the editor (audit L-1).
+            ErrorCallout(state.error, maxLines = if (shortenError) SHORTENED_ERROR_LINES else Int.MAX_VALUE, quotesInput = true)
             if (!continueAside) {
                 PrimaryButton(
                     text = stringResource(L10n.string.continue_text),
