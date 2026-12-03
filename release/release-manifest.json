@@ -4,7 +4,7 @@
   "version": "1.3.0",
   "commit": "601d566bb8d31a2aa91579543f2c749ae8257c86",
   "trackedFiles": 1995,
-  "trackedManifestSHA256": "c0200c5ead7ad7731bfd686584c3c5345c1e7e29d07502d2b09299e2bf762627",
+  "trackedManifestSHA256": "1398f480bd40ff3518fbe99084471c59d3074d40b098fae0c98e970711258fc2",
   "engineBundle": {
     "path": "core/engine/src/main/assets/engine/signer.js",
     "apkPath": "assets/engine/signer.js",
